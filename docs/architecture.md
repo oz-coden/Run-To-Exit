@@ -2,7 +2,7 @@
 
 ## SDK の利用範囲
 
-Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Core は 0.5.1、Network・Session・Simulation は 0.1.1、その他の機能別パッケージは 0.1.0 に固定する。盤面は Grid と Pathfinding、再生は Simulation と History、外部入力は Validation と Persistence を使う。Network と Session を利用する協力プレイの検証はゲームの起動経路から独立させている。
+Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Core は 0.5.2、Network は 0.1.2、Session・Simulation は 0.1.1、その他の機能別パッケージは 0.1.0 に固定する。盤面は Grid と Pathfinding、再生は Simulation と History、外部入力は Validation と Persistence を使う。Network と Session を利用する協力プレイの検証はゲームの起動経路から独立させている。
 
 モデルは Node でも実行でき、DOM、PixiJS、描画の初期化を必要としない。Web は Game の非同期起動、シーン、描画、ブラウザ入力を担当する。エラー通知は Game のロガーから購読する。
 

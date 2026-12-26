@@ -12,3 +12,5 @@
 - [Simpludify v0.5.1 registry adoption](2026-12-27-sdk-v0.5.1.md)
 
 - [World updates and shared snapshots](2026-12-27-world-updates.md)
+
+- [Simpludify v0.5.2 integration](2026-12-27-sdk-v0.5.2.md)
