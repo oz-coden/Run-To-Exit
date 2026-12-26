@@ -42,10 +42,13 @@ export const game = new Game({
 	resolution: { width: 640, height: 448 },
 	maxDelta: 0.25,
 	tokens: { background: "#101f2a" },
-	onError: (e) =>
+});
+game.logger.subscribe((entry) => {
+	if (entry.level === "error") {
 		screen?.runNote.setText(
-			`ゲームの起動または描画に失敗しました：${errorText(e)}`,
-		),
+			`ゲームの起動または描画に失敗しました：${errorText(entry.cause ?? entry.message)}`,
+		);
+	}
 });
 export let screen: ReturnType<typeof createScreen>;
 game.scene("puzzle", (context) => {

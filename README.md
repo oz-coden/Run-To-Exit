@@ -2,7 +2,7 @@
 
 **命令を組み、同時に動く。ふたりで、出口へ。**
 
-[ブラウザで遊ぶ](https://oz-coden.github.io/Run-To-Exit/) · [実行規則](docs/rules.md) · [設計とSimpludify利用](docs/architecture.md)
+[ブラウザで遊ぶ](https://oz-coden.github.io/Run-To-Exit/) · [実行規則](docs/rules.md) · [設計とSimpludify利用](docs/architecture.md) · [ステージ拡張と協力プレイの仕様案](docs/cooperative-planning.md)
 
 Run To Exit は、複数の人物の行動を事前に計画する、トップダウンの脱出パズルです。直接移動、自動経路探索、設備操作、待機を同じ命令列に組み合わせ、全員を出口へ導きます。人物の操作技術ではなく、場所とタイミングの組み立てを楽しむゲームです。
 
@@ -71,12 +71,12 @@ npm run dev
 
 ### Simpludifyの固定と更新
 
-公開npm SDKの **`@simpludify/core@0.1.7` / `@simpludify/web@0.1.7`** を使用します。Webも同じバージョンのCoreに依存し、`npm ci`で同一のCoreへ解決されます。ESMの公開exportからだけimportし、エンジンのソースコピーやビルド時のGitHub取得は行いません。Webの公開エントリから必要なCSSも読み込まれます。
+盤面モデルは **`@simpludify/grid@0.1.0`**、ブラウザ表示は **`@simpludify/web@0.4.0`** を使用します。Core 0.4.0 は Web の依存として導入されます。ESMの公開exportからだけimportし、エンジンのソースコピーやビルド時のGitHub取得は行いません。Webの公開エントリから必要なCSSも読み込まれます。
 
-`package.json`はSDKの版を完全固定し、`package-lock.json`は取得先とintegrityを固定します。更新時は両パッケージを同時に指定し、API差分と [SDK利用レビュー](docs/engine-review.md) を確認してください。
+`package.json`はSDKの版を完全固定し、`package-lock.json`は取得先とintegrityを固定します。更新時は[依存バージョンの互換性](https://github.oz-coden.com/Simpludify/guides/compatibility.html)とAPI差分、 [SDK利用レビュー](docs/engine-review.md) を確認してください。
 
 ```sh
-npm install --save-exact @simpludify/core@<version> @simpludify/web@<version>
+npm install --save-exact @simpludify/grid@0.1.0 @simpludify/web@0.4.0
 npm ci
 npm run verify
 ```

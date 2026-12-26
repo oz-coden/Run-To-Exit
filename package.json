@@ -17,8 +17,8 @@
     "test:sdk-candidate": "node scripts/test-sdk-candidate.mjs"
   },
   "dependencies": {
-    "@simpludify/core": "0.1.7",
-    "@simpludify/web": "0.1.7"
+    "@simpludify/grid": "0.1.0",
+    "@simpludify/web": "0.4.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

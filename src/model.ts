@@ -1,4 +1,4 @@
-import { Grid } from "@simpludify/core";
+import { Grid } from "@simpludify/grid";
 
 export interface Point {
   x: number;
