@@ -268,7 +268,7 @@ describe("world transactions", () => {
     expect(r.conflict).toBeNull();
     expect(r.state.cleared).toBe(true);
     expect(r.state.step).toBe(9);
-    expect(r.history).toHaveLength(9);
+    expect(r.history.size).toBe(10);
     expect(
       r.logs.filter((l) => l.kind === "escape").map((l) => l.step),
     ).toEqual([7, 9]);
@@ -292,7 +292,7 @@ describe("world transactions", () => {
       startRun(room(), { A: [move("up"), move("up")], B: [] }),
       3,
     );
-    expect(r.history).toHaveLength(1);
+    expect(r.history.size).toBe(2);
     expect(r.logs.filter((l) => l.kind === "start")).toHaveLength(1);
     expect(r.logs.filter((l) => l.kind === "complete")).toHaveLength(1);
     expect(r.logs.at(-1)?.step).toBe(2);
@@ -329,7 +329,7 @@ describe("world transactions", () => {
   it("has an empty, independent initial state", () => {
     const r = startRun(stage, emptyPlan(stage));
     expect(r.state.step).toBe(0);
-    expect(r.history).toEqual([]);
+    expect(r.history.size).toBe(1);
     expect(r.state.people.every((p) => !p.escaped)).toBe(true);
   });
 });

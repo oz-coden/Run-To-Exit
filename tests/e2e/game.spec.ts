@@ -435,7 +435,7 @@ test("production subpath, registry inventory and 320/390 layouts stay healthy", 
 		expect(
 			inventory.find((p: { name: string }) => p.name === name),
 		).toMatchObject({
-			version: process.env.E2E_SDK_VERSION ?? "0.4.0",
+			version: process.env.E2E_SDK_VERSION ?? "0.5.0",
 			license: "MIT",
 		});
 	expect(await (await request.get("THIRD-PARTY-NOTICES.txt")).text()).toContain(
@@ -567,4 +567,32 @@ test("fullscreen follows browser exit and stays usable after a rejected request"
 	await expect.poll(() => text(page, "runNote")).toContain("許可されませんでした");
 	await activate(page, "1 ステップ →");
 	expect(await text(page, "runNote")).toContain("Step 1");
+});
+
+test("saved drafts, invalid loads and rewind leave execution isolated", async ({ page }) => {
+	await open(page);
+	await hint(page);
+	await tab(page, "命令");
+	await activate(page, "計画を保存");
+	expect(await text(page, "saveStatus")).toContain("保存しました");
+	await hint(page, true);
+	await transport(page, "1 ステップ →");
+	expect(await text(page, "status")).toContain("Conflict");
+	await tab(page, "命令");
+	await activate(page, "計画を読込");
+	expect(await text(page, "draftBadge")).toContain("2命令");
+	expect(await text(page, "status")).toContain("Conflict");
+	await page.evaluate(() => localStorage.setItem("run-to-exit.draft", "{}"));
+	await activate(page, "計画を読込");
+	expect(await text(page, "saveStatus")).toContain("そのまま");
+	expect(await text(page, "draftBadge")).toContain("2命令");
+	await transport(page, "1つ戻す");
+	expect(await text(page, "status")).toBe("一時停止");
+	await transport(page, "↻ 再実行");
+	await page.clock.runFor(740);
+	await activate(page, "1つ戻す");
+	expect(await text(page, "runNote")).toContain("Step 0");
+	expect(await text(page, "status")).toBe("一時停止");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "gate")).toContain("開放");
 });

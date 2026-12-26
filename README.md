@@ -61,8 +61,13 @@ Step 1で同時操作、ゲートは2〜7で開放。Aは7で脱出、Bは6で�
 Node.js **22.12以上**（CIは24）、npmが必要です。
 
 ```sh
-git clone https://github.com/oz-coden/Run-To-Exit.git
+git clone --branch feat/simpludify-0.4.0-landscape https://github.com/oz-coden/Run-To-Exit.git
 cd Run-To-Exit
+git clone --no-checkout https://github.com/oz-coden/Simpludify.git .engine
+git -C .engine checkout --detach 9152490b7cc6d50846baf0d75e07919872bb0ffe
+npm --prefix .engine ci --ignore-scripts
+npm --prefix .engine run pack:packages
+npm run prepare:sdk
 npm ci
 npm run dev
 ```
@@ -71,15 +76,9 @@ npm run dev
 
 ### Simpludifyの固定と更新
 
-盤面モデルは **`@simpludify/grid@0.1.0`**、ブラウザ表示は **`@simpludify/web@0.4.0`** を使用します。Core 0.4.0 は Web の依存として導入されます。ESMの公開exportからだけimportし、エンジンのソースコピーやビルド時のGitHub取得は行いません。Webの公開エントリから必要なCSSも読み込まれます。
+この開発ブランチでは、[Simpludify の固定コミット](https://github.com/oz-coden/Simpludify/commit/9152490b7cc6d50846baf0d75e07919872bb0ffe) から Core・Web 0.5.0 と新規7パッケージ 0.1.0 の開発版を作ります。公開済みの18パッケージは npm から取得します。配布物だけを読み込み、開発版のアーカイブも `package-lock.json` の integrity で検証します。Windows での SDK 取得時は `git -c core.autocrlf=false clone` と `git -C .engine -c core.autocrlf=false checkout` を使い、改行の変換を防いでください。
 
-`package.json`はSDKの版を完全固定し、`package-lock.json`は取得先とintegrityを固定します。更新時は[依存バージョンの互換性](https://github.oz-coden.com/Simpludify/guides/compatibility.html)とAPI差分、 [SDK利用レビュー](docs/engine-review.md) を確認してください。
-
-```sh
-npm install --save-exact @simpludify/grid@0.1.0 @simpludify/web@0.4.0
-npm ci
-npm run verify
-```
+`npm run prepare:sdk -- ../Simpludify` で、同じコミットをビルド済みの別ディレクトリも指定できます。ゲームの実行中に SDK を取得する処理はありません。SDK を更新するときは CI の固定コミット、パッケージ指定とロックを一緒に更新してください。
 
 ビルドでは実行依存のライセンスを `dist/THIRD-PARTY-NOTICES.txt`、版・integrityの一覧を `dist/dependencies.json` に出力します。SimpludifyのMIT文面はインストール済みSDKから取得します。`@pixi/colord`の不足するMIT文面のみ `third-party/colord/LICENSE.md` で補います。
 
@@ -112,9 +111,9 @@ GitHub Actionsは型検査・単体テスト・本番ビルドと、デスクト
 現在は1ステージ、2人、スイッチと期間付きゲートのプロトタイプです。描画にTilemap / Actor / Transform / Renderable、マップ操作にPointerEvent、画面全体にCanvas UI / Flex、マップのキーボード操作にScene所有のAction、描画補間にpresentation Tweenを使います。入力欄のネイティブDOMはSDKが管理します。命令・ログ・遊び方はタブで切り替え、長い内容はCanvasScrollで閲覧します。
 
 - 命令は人物ごとに50個まで。自動再生は200ステップで一時停止します。
-- 計画はページ内で保持します。リロードすると編集内容は消えます。
+- 命令タブ下部から下書きをブラウザに1件保存・読込できます。自動保存はありません。マップの「1つ戻す」は失敗した試行を取り消し、その後は1回ごとに確定済みのステップを最大200回戻します。
 - 箱の占有、遅延・期間付きの扉、全接続先AND / 任意OR信号は世界モデルで対応。初期ステージは箱なし・遅延なしのANDゲートです。
-- 条件分岐・ループ、巻き戻し・履歴ジャンプ、追加ステージ、音、メモ、セーブ、オンライン協力は未実装です。
+- 条件分岐・ループ、任意の履歴へのジャンプ、追加ステージ、音、メモ、オンライン協力は未実装です。
 - 「協力」は複数人物の計画を組む意味で、ネットワーク対戦・協力機能ではありません。
 
 ## 旧Unity版

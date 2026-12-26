@@ -1,0 +1,92 @@
+import { SaveCodec, type SaveStorage } from "@simpludify/persistence";
+import {
+  fields,
+  integerIn,
+  listOf,
+  oneOf,
+  recordValue,
+  ValidationError,
+  type Decoder,
+} from "@simpludify/validation";
+import type { Command, Condition, Plan, Stage } from "./model";
+
+export const commandLimit = 50;
+export const storageKey = "run-to-exit.draft";
+export const rulesVersion = 1;
+export const stageRevision = 1;
+
+export function planSchema(stage: Stage) {
+  const actor = oneOf(...stage.people.map((p) => p.id));
+  const target = oneOf(...stage.switches.map((s) => s.id));
+  const door = oneOf(...stage.doors.map((d) => d.id));
+  const position = {
+    x: integerIn(0, stage.rows[0].length - 1),
+    y: integerIn(0, stage.rows.length - 1),
+  };
+  const conditions = {
+    at: fields({ kind: oneOf("at"), actor, ...position }),
+    escaped: fields({ kind: oneOf("escaped"), actor }),
+    door: fields({ kind: oneOf("door"), door, open: oneOf(true, false) }),
+  };
+  const condition: Decoder<Condition> = (value, path = "$") => {
+    const kind = oneOf(
+      "at",
+      "escaped",
+      "door",
+    )(recordValue(value, path).kind, path + ".kind");
+    return conditions[kind](value, path);
+  };
+  const commands = {
+    move: fields({
+      kind: oneOf("move"),
+      direction: oneOf("up", "right", "down", "left"),
+      count: integerIn(1, 50),
+    }),
+    wait: fields({ kind: oneOf("wait"), steps: integerIn(1, 100) }),
+    go: fields({ kind: oneOf("go"), ...position }),
+    interact: fields({ kind: oneOf("interact"), target }),
+    until: fields({ kind: oneOf("until"), condition }),
+  };
+  const command: Decoder<Command> = (value, path = "$") => {
+    const kind = recordValue(value, path).kind;
+    if (typeof kind !== "string" || !Object.hasOwn(commands, kind))
+      throw new ValidationError(path + ".kind", "known command");
+    return commands[kind as keyof typeof commands](value, path);
+  };
+  const program = listOf(command, commandLimit);
+  const plan: Decoder<Plan> = fields(
+    Object.fromEntries(stage.people.map((p) => [p.id, program])),
+  );
+  return { actor, program, plan };
+}
+
+export function draftCodec(stage: Stage) {
+  const { plan } = planSchema(stage);
+  const decode = fields({
+    rules: oneOf(rulesVersion),
+    stage: oneOf(stage.id),
+    revision: oneOf(stageRevision),
+    seed: integerIn(0, 0xffff_ffff),
+    plan,
+  });
+  const codec = new SaveCodec({
+    id: "run-to-exit.plan",
+    version: 1,
+    decode,
+    maxChars: 32_768,
+  });
+  return {
+    save(storage: SaveStorage, draft: Plan, seed: number) {
+      codec.save(storage, storageKey, {
+        rules: rulesVersion,
+        stage: stage.id,
+        revision: stageRevision,
+        seed,
+        plan: draft,
+      });
+    },
+    load(storage: SaveStorage) {
+      return codec.load(storage, storageKey);
+    },
+  };
+}

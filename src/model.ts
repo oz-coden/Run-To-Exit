@@ -1,3 +1,5 @@
+import { SnapshotHistory } from "@simpludify/history";
+import { findRoute } from "@simpludify/pathfinding";
 import { Grid } from "@simpludify/grid";
 
 export interface Point {
@@ -105,6 +107,14 @@ export interface Conflict {
 export type StepResult =
   | { ok: true; state: World; logs: LogEntry[] }
   | { ok: false; state: World; logs: LogEntry[]; conflict: Conflict };
+interface Frame {
+  state: World;
+  logCount: number;
+  importantCount: number;
+}
+const keepFrame = (frame: Frame) => frame;
+
+/** Mutable playback owner. Plans and committed World snapshots remain immutable. */
 export interface Run {
   version: 1;
   seed: number;
@@ -112,7 +122,8 @@ export interface Run {
   plan: Plan;
   initial: World;
   state: World;
-  history: World[];
+  history: SnapshotHistory<Frame>;
+  important: LogEntry[];
   logs: LogEntry[];
   conflict: Conflict | null;
 }
@@ -140,6 +151,21 @@ export function terrain(stage: Stage): Grid<string> {
     (x, y) => stage.rows[y][x],
   );
 }
+function indexStage(stage: Stage) {
+  return {
+    grid: terrain(stage),
+    boxes: new Set(stage.boxes.map(key)),
+    exits: new Set(stage.exits.map(key)),
+    doors: new Map(stage.doors.map((d) => [key(d), d.id])),
+    byDoor: new Map(stage.doors.map((d) => [d.id, d])),
+    switches: new Map(stage.switches.map((s) => [s.id, s])),
+  };
+}
+// Only snapshots created here can enter this cache. Mutable stage inputs are re-indexed.
+const indexes = new WeakMap<Stage, ReturnType<typeof indexStage>>();
+function indexFor(stage: Stage) {
+  return indexes.get(stage) ?? indexStage(stage);
+}
 export function initialWorld(stage: Stage): World {
   if (
     !stage.rows.length ||
@@ -147,10 +173,20 @@ export function initialWorld(stage: Stage): World {
     stage.rows.some((r) => r.length !== stage.rows[0].length)
   )
     throw new Error("Stage must be rectangular");
-  const grid = terrain(stage);
-  const ids = stage.people.map((p) => p.id);
-  if (!ids.length || new Set(ids).size !== ids.length)
-    throw new Error("Person IDs must be unique");
+  const { grid, switches } = indexFor(stage);
+  if (!stage.people.length) throw new Error("Stage needs a person");
+  for (const group of [
+    stage.people,
+    stage.switches,
+    stage.doors,
+    stage.boxes,
+  ]) {
+    const ids = group.map((item) => item.id);
+    if (ids.some((id) => !id) || new Set(ids).size !== ids.length)
+      throw new Error("Object IDs must be nonempty and unique within a group");
+  }
+  if (new Set(stage.doors.map(key)).size !== stage.doors.length)
+    throw new Error("Door positions must be unique");
   const occupied = [...stage.people, ...stage.boxes];
   if (new Set(occupied.map(key)).size !== occupied.length)
     throw new Error("Initial occupants overlap");
@@ -171,10 +207,7 @@ export function initialWorld(stage: Stage): World {
       door.duration < 1
     )
       throw new Error("Invalid door timing");
-    if (
-      !door.switches.length ||
-      door.switches.some((id) => !stage.switches.some((s) => s.id === id))
-    )
+    if (!door.switches.length || door.switches.some((id) => !switches.has(id)))
       throw new Error("Invalid door wiring");
     if (occupied.some((p) => same(p, door)))
       throw new Error("Initial closed door is occupied");
@@ -200,7 +233,11 @@ export function emptyPlan(stage: Stage): Plan {
 }
 export function startRun(stage: Stage, plan: Plan, seed = 0): Run {
   const snapshot = freeze(copy(stage));
+  if (snapshot.rows.length && snapshot.rows[0].length)
+    indexes.set(snapshot, indexStage(snapshot));
   const initial = initialWorld(snapshot);
+  const history = new SnapshotHistory<Frame>(201, keepFrame);
+  history.record({ state: initial, logCount: 0, importantCount: 0 });
   return {
     version: 1,
     seed,
@@ -208,58 +245,44 @@ export function startRun(stage: Stage, plan: Plan, seed = 0): Run {
     plan: freeze(copy(plan)),
     initial,
     state: initial,
-    history: [],
+    history,
+    important: [],
     logs: [],
     conflict: null,
   };
 }
-function walkable(
-  stage: Stage,
-  world: World,
-  grid: Grid<string>,
-  p: Point,
-): boolean {
-  return (
-    grid.inBounds(p.x, p.y) &&
-    grid.get(p.x, p.y) !== "#" &&
-    !stage.boxes.some((b) => same(b, p)) &&
-    !stage.doors.some(
-      (d) => same(d, p) && !world.doors.find((s) => s.id === d.id)?.open,
-    )
-  );
+function passability(stage: Stage, world: World) {
+  const { grid, boxes, doors } = indexFor(stage);
+  const open = new Set(world.doors.filter((d) => d.open).map((d) => d.id));
+  return (p: Point) => {
+    if (!grid.inBounds(p.x, p.y) || grid.get(p.x, p.y) === "#") return false;
+    const cell = key(p),
+      door = doors.get(cell);
+    return !boxes.has(cell) && (door === undefined || open.has(door));
+  };
 }
-/** Terrain-only BFS. People are deliberately not avoided; conflicts remain visible. */
-export function findPath(
-  stage: Stage,
-  world: World,
+
+// People deliberately remain visible to the simultaneous conflict check.
+function route(
   from: Point,
   to: Point,
+  walkable: (p: Point) => boolean,
 ): Point[] | null {
-  const grid = terrain(stage);
-  if (!walkable(stage, world, grid, to)) return null;
-  const queue = [{ x: from.x, y: from.y }];
-  const previous = new Map<string, Point | null>([[key(from), null]]);
-  for (let i = 0; i < queue.length; i++) {
-    const p = queue[i];
-    if (same(p, to)) {
-      const path: Point[] = [];
-      let current = p;
-      while (!same(current, from)) {
-        path.unshift(current);
-        current = previous.get(key(current))!;
-      }
-      return path;
-    }
-    for (const direction of ["up", "right", "down", "left"] as const) {
-      const delta = directions[direction],
-        next = { x: p.x + delta.x, y: p.y + delta.y };
-      if (!previous.has(key(next)) && walkable(stage, world, grid, next)) {
-        previous.set(key(next), p);
-        queue.push(next);
-      }
-    }
-  }
-  return null;
+  if (!walkable(to)) return null;
+  return (
+    findRoute<Point>(from, to, {
+      key,
+      *neighbors(p) {
+        for (const delta of Object.values(directions)) {
+          const next = { x: p.x + delta.x, y: p.y + delta.y };
+          if (walkable(next)) yield next;
+        }
+      },
+    })?.steps ?? null
+  );
+}
+export function findPath(stage: Stage, world: World, from: Point, to: Point) {
+  return route(from, to, passability(stage, world));
 }
 export function conditionMet(world: World, condition: Condition): boolean {
   if (condition.kind === "door")
@@ -278,7 +301,7 @@ function valid(command: Command, stage: Stage): boolean {
   switch (command.kind) {
     case "move":
       return (
-        !!directions[command.direction] &&
+        Object.hasOwn(directions, command.direction) &&
         Number.isSafeInteger(command.count) &&
         command.count > 0
       );
@@ -290,6 +313,7 @@ function valid(command: Command, stage: Stage): boolean {
       return stage.switches.some((s) => s.id === command.target);
     case "until": {
       const c = command.condition;
+      if (!c) return false;
       if (c.kind === "door")
         return (
           stage.doors.some((d) => d.id === c.door) &&
@@ -312,7 +336,11 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
   const step = state.step + 1,
     candidate = copy(state),
     logs: LogEntry[] = [],
-    grid = terrain(stage);
+    walkable = passability(stage, state),
+    index = indexFor(stage);
+  const ordered = [...candidate.people].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
   const intents: {
     person: PersonState;
     target: Point;
@@ -370,9 +398,7 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
     };
   };
   // Sorting IDs makes outcome and log ordering independent of the stage's person roster.
-  for (const person of [...candidate.people].sort((a, b) =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-  )) {
+  for (const person of ordered) {
     if (person.escaped) continue;
     const command = plan[person.id]?.[person.pc];
     if (!command) continue; // The clock advances even if every program is exhausted.
@@ -402,7 +428,7 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
         break;
       }
       case "go": {
-        if (!person.path) person.path = findPath(stage, state, person, command);
+        if (!person.path) person.path = route(person, command, walkable);
         if (!person.path)
           return fail(
             "unreachable",
@@ -435,7 +461,7 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
         );
         break;
       case "interact": {
-        const device = stage.switches.find((s) => s.id === command.target)!;
+        const device = index.switches.get(command.target)!;
         if (Math.abs(device.x - person.x) + Math.abs(device.y - person.y) > 1)
           return fail(
             "out-of-range",
@@ -448,7 +474,7 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
         break;
       }
     }
-    if (!same(target, person) && !walkable(stage, state, grid, target))
+    if (!same(target, person) && !walkable(target))
       return fail(
         "blocked",
         "移動先は壁・閉じた扉・箱・マップの外です。",
@@ -458,9 +484,18 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
     intents.push({ person, target, command, complete, operating });
   }
   const moving = intents.filter((i) => !same(i.person, i.target));
-  for (let i = 0; i < moving.length; i++) {
-    const a = moving[i];
-    const shared = moving.filter((b) => same(b.target, a.target));
+  const occupied = new Map(
+    state.people.filter((p) => !p.escaped).map((p) => [key(p), p]),
+  );
+  const destinations = new Map<string, typeof moving>();
+  for (const intent of moving) {
+    const cell = key(intent.target);
+    const group = destinations.get(cell);
+    if (group) group.push(intent);
+    else destinations.set(cell, [intent]);
+  }
+  for (const a of moving) {
+    const shared = destinations.get(key(a.target))!;
     if (shared.length > 1)
       return fail(
         "same-cell",
@@ -468,9 +503,7 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
         shared.map((i) => i.person.id),
         [a.target],
       );
-    const occupant = state.people.find(
-      (p) => !p.escaped && p.id !== a.person.id && same(p, a.target),
-    );
+    const occupant = occupied.get(key(a.target));
     if (occupant)
       return fail(
         "occupied",
@@ -497,7 +530,7 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
       signals.add(operating);
       log(
         "operate",
-        `${stage.switches.find((s) => s.id === operating)!.name} に信号を送信`,
+        `${index.switches.get(operating)!.name} に信号を送信`,
         [person.id],
         [target],
         person.pc,
@@ -517,10 +550,8 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
       person.path = null;
     }
   }
-  for (const person of [...candidate.people].sort((a, b) =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-  )) {
-    if (!person.escaped && stage.exits.some((exit) => same(exit, person))) {
+  for (const person of ordered) {
+    if (!person.escaped && index.exits.has(key(person))) {
       person.escaped = true;
       log("escape", "出口に到達。脱出しました", [person.id], [person]);
     }
@@ -539,18 +570,26 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
   }
   // Candidate door values describe passability at the *next* step's start.
   const nextStep = step + 1;
+  const opening = new Map<string, number>();
+  for (const signal of candidate.pending) {
+    if (signal.at === nextStep)
+      opening.set(
+        signal.door,
+        Math.max(
+          opening.get(signal.door) ?? 0,
+          signal.at + signal.duration - 1,
+        ),
+      );
+  }
   for (const door of candidate.doors) {
-    const config = stage.doors.find((d) => d.id === door.id)!;
-    for (const signal of candidate.pending.filter(
-      (s) => s.at === nextStep && s.door === door.id,
-    ))
-      door.until = Math.max(door.until, signal.at + signal.duration - 1);
+    const config = index.byDoor.get(door.id)!;
+    door.until = Math.max(door.until, opening.get(door.id) ?? 0);
     const open = door.until >= nextStep;
     if (door.open && !open) {
       const people = candidate.people.filter(
         (p) => !p.escaped && same(p, config),
       );
-      if (people.length || stage.boxes.some((b) => same(b, config)))
+      if (people.length || index.boxes.has(key(config)))
         return fail(
           "door-closing",
           `${config.name} が次ステップに閉じますが、マスが占有されています。`,
@@ -578,13 +617,29 @@ export function advance(stage: Stage, plan: Plan, state: World): StepResult {
 export function stepRun(run: Run): Run {
   if (run.conflict || run.state.cleared) return run;
   const result = advance(run.stage, run.plan, run.state);
-  return {
-    ...run,
-    state: result.state,
-    conflict: result.ok ? null : result.conflict,
-    logs: [...run.logs, ...result.logs],
-    history: result.ok ? [...run.history, result.state] : run.history,
-  };
+  run.logs.push(...result.logs);
+  for (const entry of result.logs)
+    if (!["start", "complete", "move", "wait"].includes(entry.kind))
+      run.important.push(entry);
+  if (result.ok) {
+    run.state = result.state;
+    run.history.record({
+      state: run.state,
+      logCount: run.logs.length,
+      importantCount: run.important.length,
+    });
+  } else run.conflict = result.conflict;
+  return run;
+}
+/** First discard a failed attempt, otherwise restore one committed step. */
+export function rewindRun(run: Run): boolean {
+  const frame = run.conflict ? run.history.current : run.history.undo();
+  if (!frame) return false;
+  run.conflict = null;
+  run.state = frame.state;
+  run.logs.length = frame.logCount;
+  run.important.length = frame.importantCount;
+  return true;
 }
 export function commandText(command: Command): string {
   const arrows: Record<Direction, string> = {

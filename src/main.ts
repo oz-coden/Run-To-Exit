@@ -1,5 +1,7 @@
 import {
 	CanvasButton,
+	fullscreenControl,
+	observeLayout,
 	CanvasColumn,
 	CanvasLabel,
 	CanvasPanel,
@@ -14,7 +16,10 @@ import {
 	type CanvasUI,
 	type SceneContext,
 } from "@simpludify/web";
-import { fullscreenControl, layoutFor } from "./display";
+import { StepClock } from "@simpludify/simulation";
+import { integerIn } from "@simpludify/validation";
+import { commandLimit, draftCodec } from "./plans";
+import { layoutFor } from "./display";
 import { Board } from "./board";
 import {
 	commandText,
@@ -23,6 +28,7 @@ import {
 	same,
 	startRun,
 	stepRun,
+	rewindRun,
 	type Command,
 	type Direction,
 	type LogEntry,
@@ -93,11 +99,13 @@ function createScreen(context: SceneContext) {
 			{ ...control, width: "100%", height: 44 },
 		);
 	let draft: Plan = emptyPlan(stage),
-		selected = "A",
+		selected = stage.people[0].id,
 		run: Run | null = null;
-	let playing = false,
-		accumulator = 0,
-		board: Board | undefined,
+	const clock = new StepClock({ interval: 0.65, paused: true });
+	const saves = draftCodec(stage);
+	let seed = 0;
+	let planChanged = false;
+	let board: Board | undefined,
 		ui: CanvasUI;
 	let highlighted: { actor: string; index: number } | null = null;
 	let selectedLog: LogEntry | undefined;
@@ -117,19 +125,28 @@ function createScreen(context: SceneContext) {
 		error = label({ text: "", role: "alert" }, { color: 0xffb2a6 });
 	const play = button("▶ 再生開始", () => {
 		if (!run) newRun();
-		playing = !playing;
-		accumulator = 0;
+		clock.paused = !clock.paused;
+		clock.reset();
 		renderStatus();
 	});
 	const step = button("1 ステップ →", () => {
-		playing = false;
-		accumulator = 0;
-		takeStep();
+		clock.step(takeStep);
 	});
 	const restart = button("↻ 再実行", () => {
 		newRun();
-		playing = true;
+		clock.paused = false;
 		renderStatus();
+	});
+	const rewind = button("1つ戻す", () => {
+		if (!run || !rewindRun(run)) return;
+		clock.paused = true;
+		clock.reset();
+		highlighted = null;
+		selectedLog = undefined;
+		board?.sync(run.state, false);
+		board?.focus();
+		renderStatus();
+		renderLog(true);
 	});
 	const speed = choose(
 		"再生速度",
@@ -143,18 +160,19 @@ function createScreen(context: SceneContext) {
 	);
 	speed.setStyle({ width: 0, grow: 1, minWidth: 0 });
 	speed.onChange(() => {
-		accumulator = 0;
+		clock.speed = Number(speed.value);
+		clock.reset();
 	});
 	const region = CanvasPanel([], {
 		grow: 1,
 		minHeight: 100,
 		pointerEvents: "none",
 	});
-	const stageTitle = heading("01 / ふたつの合図");
+	const stageTitle = heading(stage.title);
 	const hint = label("S1とS2を同時に操作 → ゲート開放6ステップ");
 	const controls = CanvasScroll(
 		[
-			CanvasRow([play, step, restart], { gap: 6, wrap: true, shrink: 0 }),
+			CanvasRow([play, step, restart, rewind], { gap: 6, wrap: true, shrink: 0 }),
 			CanvasRow([label("速度", { alignSelf: "center" }), speed], {
 				gap: 8, shrink: 0,
 			}),
@@ -188,6 +206,7 @@ function createScreen(context: SceneContext) {
 		],
 		"up",
 	);
+	const maxX = stage.rows[0].length - 1, maxY = stage.rows.length - 1;
 	const moveCount = field("マス数", "1"),
 		x = field("X 座標", "8"),
 		y = field("Y 座標", "3");
@@ -196,11 +215,8 @@ function createScreen(context: SceneContext) {
 		cy = field("待機対象 Y", "3");
 	const device = choose(
 		"スイッチ",
-		[
-			["s1", "S1 · (2, 2)"],
-			["s2", "S2 · (2, 6)"],
-		],
-		"s1",
+		stage.switches.map(s => [s.id, `${s.id.toUpperCase()} · (${s.x}, ${s.y})`] as const),
+		stage.switches[0].id,
 	);
 	const condition = choose(
 		"待つ条件",
@@ -224,9 +240,9 @@ function createScreen(context: SceneContext) {
 			"go",
 			CanvasColumn(
 				[
-					label("X 座標（0〜10）"),
+					label(`X 座標（0〜${maxX}）`),
 					x,
-					label("Y 座標（0〜7）"),
+					label(`Y 座標（0〜${maxY}）`),
 					y,
 					label("マップをタップしても指定できます。"),
 				],
@@ -277,17 +293,13 @@ function createScreen(context: SceneContext) {
 		max: number,
 	): number {
 		const raw = input.editing ? input.draft.text : input.value;
-		const value = Number(raw);
-		if (
-			input.draft.composing ||
-			!raw.trim() ||
-			!Number.isSafeInteger(value) ||
-			value < min ||
-			value > max
-		)
-			throw new Error(
-				`${input.text}：${min}〜${max} の整数を入力してください。`,
-			);
+		let value: number;
+		try {
+			if (input.draft.composing || !/^\d+$/.test(raw.trim())) throw new Error();
+			value = integerIn(min, max)(Number(raw));
+		} catch {
+			throw new Error(`${input.text}：${min}〜${max} の整数を入力してください。`);
+		}
 		input.commit();
 		return value;
 	}
@@ -295,7 +307,7 @@ function createScreen(context: SceneContext) {
 		"＋ 命令を追加",
 		() => {
 			try {
-				if (draft[selected].length >= 50)
+				if (draft[selected].length >= commandLimit)
 					throw new Error("1人につき50命令まで追加できます。");
 				let command: Command;
 				switch (kind.value) {
@@ -307,7 +319,7 @@ function createScreen(context: SceneContext) {
 						};
 						break;
 					case "go":
-						command = { kind: "go", x: integer(x, 0, 10), y: integer(y, 0, 7) };
+						command = { kind: "go", x: integer(x, 0, maxX), y: integer(y, 0, maxY) };
 						break;
 					case "interact":
 						command = { kind: "interact", target: device.value! };
@@ -316,7 +328,7 @@ function createScreen(context: SceneContext) {
 						command = { kind: "wait", steps: integer(waitCount, 1, 100) };
 						break;
 					default: {
-						const actor = selected === "A" ? "B" : "A";
+						const actor = stage.people.find(p => p.id !== selected)!.id;
 						command = {
 							kind: "until",
 							condition:
@@ -326,18 +338,19 @@ function createScreen(context: SceneContext) {
 										? {
 												kind: "at",
 												actor,
-												x: integer(cx, 0, 10),
-												y: integer(cy, 0, 7),
+												x: integer(cx, 0, maxX),
+												y: integer(cy, 0, maxY),
 											}
 										: {
 												kind: "door",
-												door: "gate",
+												door: stage.doors[0].id,
 												open: condition.value === "open",
 											},
 						};
 					}
 				}
 				draft[selected].push(command);
+				draftEdited();
 				highlighted = null;
 				error.setText("");
 				renderCommands();
@@ -365,6 +378,25 @@ function createScreen(context: SceneContext) {
 	const peopleButtons = stage.people.map((p) =>
 		button(`${p.id} ${p.name}`, () => select(p.id), { grow: 1 }),
 	);
+	const saveStatus = label({ text: "", role: "status" });
+	const save = button("計画を保存", () => {
+		try {
+			saves.save(localStorage, draft, seed);
+			saveStatus.setText("このブラウザに下書きを保存しました。");
+		} catch {
+			saveStatus.setText("保存できませんでした。ブラウザの保存設定を確認してください。");
+		}
+	});
+	const restore = button("計画を読込", () => {
+		try {
+			const saved = saves.load(localStorage);
+			if (!saved) return saveStatus.setText("保存された計画はありません。");
+			load(saved.plan, saved.seed);
+			saveStatus.setText("下書きを復元しました。再実行で反映されます。");
+		} catch {
+			saveStatus.setText("読み込めませんでした。下書きはそのままです。");
+		}
+	});
 	const editor = CanvasScroll(
 		[
 			heading("行動を計画する"),
@@ -379,6 +411,8 @@ function createScreen(context: SceneContext) {
 			add,
 			snapshotToggle,
 			snapshot,
+			CanvasRow([save, restore], { gap: 6, wrap: true, shrink: 0 }),
+			saveStatus,
 		],
 		{ grow: 1, minWidth: 0, padding: 12, gap: 10, background: colors.surface },
 	);
@@ -416,8 +450,13 @@ function createScreen(context: SceneContext) {
 		logPage = 0;
 		renderLog(true);
 	});
-	const load = (plan: Plan) => {
+	function draftEdited() {
+		planChanged = !!run && JSON.stringify(draft) !== JSON.stringify(run.plan);
+	}
+	const load = (plan: Plan, nextSeed = 0) => {
+		seed = nextSeed;
 		draft = structuredClone(plan);
+		draftEdited();
 		highlighted = null;
 		renderCommands();
 		renderStatus();
@@ -445,7 +484,7 @@ function createScreen(context: SceneContext) {
 				"スマホ：上のタブでマップ・命令・ログを切り替え。長い命令やログは指でスクロール。命令の↑↓で並べ替え、×で削除。",
 			),
 			label(
-				"編集中の変更は次回の再実行から反映。再生開始時の計画は固定されます。",
+				"命令タブの下部で下書きを1件保存・復元できます。編集中の変更は次回の再実行から反映。「1つ戻す」で衝突の取り消しや最大200ステップの巻き戻しができます。",
 			),
 			label(
 				"ヒント：Aは先に中央通路を進み、Bは右へ2マス、上へ2マス進んで追いかけると混雑を避けられます。",
@@ -509,7 +548,7 @@ function createScreen(context: SceneContext) {
 		fullscreen.enabled = !pending;
 		fullscreen.setText(state === "fullscreen" ? "解除" : "全画面");
 		if (failed) runNote.setText("全画面の切り替えが許可されませんでした。");
-	});
+	}, { orientation: "landscape" });
 	context.onDispose(() => display.dispose());
 	const root = CanvasColumn(
 		[
@@ -540,7 +579,7 @@ function createScreen(context: SceneContext) {
 		const found = stage.switches.find((s) => same(s, point));
 		if (found) {
 			kind.value = "interact";
-			device.value = found.id as "s1" | "s2";
+			device.value = found.id;
 		} else if (!world().people.some((p) => !p.escaped && same(p, point)))
 			kind.value = "go";
 		board?.focus([point]);
@@ -593,6 +632,7 @@ function createScreen(context: SceneContext) {
 										items[index + delta],
 										items[index],
 									];
+								draftEdited();
 								highlighted = null;
 								renderCommands();
 								renderStatus();
@@ -626,24 +666,15 @@ function createScreen(context: SceneContext) {
 					),
 				);
 		}
+		const activeIndex = world().people.find(p => p.id === selected)?.pc;
 		for (const [index, row] of commandRows.entries()) {
 			row.actions[1].enabled = index < commandRows.length - 1;
-			const active =
-				run &&
-				JSON.stringify(run.plan[selected]?.[index]) ===
-					JSON.stringify(row.command) &&
-				world().people.find((p) => p.id === selected)?.pc === index;
+			const focused = highlighted?.actor === selected && highlighted.index === index;
+			const matches = run && (focused || index === activeIndex) &&
+				JSON.stringify(run.plan[selected]?.[index]) === JSON.stringify(row.command);
 			row.row.setStyle({
-				background:
-					highlighted?.actor === selected &&
-					highlighted.index === index &&
-					run &&
-					JSON.stringify(run.plan[selected]?.[index]) ===
-						JSON.stringify(row.command)
-						? 0x685237
-						: active
-							? 0x345f63
-							: colors.raised,
+				background: matches && focused ? 0x685237
+					: matches && index === activeIndex ? 0x345f63 : colors.raised,
 			});
 		}
 		peopleButtons.forEach((node, i) =>
@@ -686,20 +717,21 @@ function createScreen(context: SceneContext) {
 	}
 	function renderStatus(): void {
 		const state = world(),
-			changed = run && JSON.stringify(draft) !== JSON.stringify(run.plan);
+			changed = planChanged;
 		status.setText(
 			run?.conflict
 				? "Conflict で停止"
 				: state.cleared
 					? "全員脱出！"
-					: playing
+					: !clock.paused
 						? "実行中"
 						: run
 							? "一時停止"
 							: "計画中",
 		);
+		rewind.enabled = !!run && (!!run.conflict || run.history.canUndo);
 		play.enabled = step.enabled = !run?.conflict && !state.cleared;
-		play.setText(playing ? "Ⅱ 一時停止" : run ? "▶ 再開" : "▶ 再生開始");
+		play.setText(!clock.paused ? "Ⅱ 一時停止" : run ? "▶ 再開" : "▶ 再生開始");
 		draftBadge.setText(
 			`${selected} の次回実行する計画 / ${draft[selected].length}命令 / ${changed ? "次回用の変更あり" : "編集中"}`,
 		);
@@ -733,11 +765,7 @@ function createScreen(context: SceneContext) {
 	let shownEntries: LogEntry[] = [];
 	const logButtons = new Map<LogEntry, CanvasNode>();
 	function renderLog(reset = false): void {
-		const entries = (run?.logs ?? []).filter(
-			(l) =>
-				filter.value === "all" ||
-				!["start", "complete", "move", "wait"].includes(l.kind),
-		);
+		const entries = (filter.value === "all" ? run?.logs : run?.important) ?? [];
 		logPage = Math.max(
 			0,
 			Math.min(logPage, Math.ceil(entries.length / PAGE_SIZE) - 1),
@@ -805,8 +833,9 @@ function createScreen(context: SceneContext) {
 			);
 	}
 	function newRun(): void {
-		run = startRun(stage, draft);
-		accumulator = 0;
+		run = startRun(stage, draft, seed);
+		planChanged = false;
+		clock.reset();
 		highlighted = null;
 		selectedLog = undefined;
 		logPage = 0;
@@ -818,8 +847,8 @@ function createScreen(context: SceneContext) {
 	function takeStep(): void {
 		if (!run) newRun();
 		run = stepRun(run!);
-		if (run.conflict || run.state.cleared) playing = false;
-		board?.sync(run.state, true, 0.25 / Number(speed.value));
+		if (run.conflict || run.state.cleared) clock.paused = true;
+		board?.sync(run.state, true, 0.25 / clock.speed);
 		board?.focus(run.conflict?.cells);
 		renderStatus();
 		renderLog();
@@ -841,28 +870,21 @@ function createScreen(context: SceneContext) {
 	renderLog();
 	responsive();
 	context.onDeactivate(() => {
-		playing = false;
+		clock.paused = true;
 	});
-	context.onUpdate((seconds) => {
-		const nextLayout = layoutFor(root.bounds.width, root.bounds.height);
-		if (nextLayout !== layout) {
-			layout = nextLayout;
-			responsive();
+	context.onDispose(observeLayout(game.element, layoutFor, next => {
+		layout = next;
+		responsive();
+	}));
+	function autoStep() {
+		takeStep();
+		if (world().step >= 200) {
+			clock.paused = true;
+			renderStatus();
+			runNote.setText("200ステップに到達して一時停止。1ステップ操作は続けられます。");
 		}
-		if (!playing) return;
-		accumulator += seconds;
-		if (accumulator >= 0.65 / Number(speed.value)) {
-			accumulator -= 0.65 / Number(speed.value);
-			takeStep();
-			if (world().step >= 200) {
-				playing = false;
-				renderStatus();
-				runNote.setText(
-					"200ステップに到達して一時停止。1ステップ操作は続けられます。",
-				);
-			}
-		}
-	});
+	}
+	context.onUpdate(seconds => { clock.advance(seconds, autoStep); });
 	/** Inspectable public Canvas nodes for embedding and behavioral regression checks. */
 	return {
 		root,
@@ -887,6 +909,7 @@ function createScreen(context: SceneContext) {
 		play,
 		step,
 		restart,
+		rewind, save, restore, saveStatus,
 		speed,
 		kind,
 		direction,

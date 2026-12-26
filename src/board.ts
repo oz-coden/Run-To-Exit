@@ -38,7 +38,7 @@ export class Board {
 		{ actor: Actor; position: Transform; visual: Renderable }
 	>();
 	private readonly outlines: { position: Transform; visual: Renderable }[] = [];
-	private previous: World;
+	private readonly paths = new Map<string, { from: Point; to: Point; escaped: boolean }>();
 	private state: World;
 	private selected = "A";
 	private progress = 1;
@@ -52,7 +52,7 @@ export class Board {
 		pick: (point: Point) => void,
 		canTarget: () => boolean,
 	) {
-		this.previous = this.state = initial;
+		this.state = initial;
 		this.map = new Tilemap<Tile>({
 			id: "building",
 			sheet: tiles,
@@ -149,7 +149,14 @@ export class Board {
 	sync(state: World, animate: boolean, duration = 0.24): void {
 		// Finish an interrupted display transition before replacing its immutable endpoints.
 		this.animation?.finish();
-		this.previous = this.state;
+		for (const p of state.people) {
+			const old = this.state.people.find(o => o.id === p.id)!;
+			this.paths.set(p.id, {
+				from: this.map.tileToWorld(old.x, old.y, { center: true }),
+				to: this.map.tileToWorld(p.x, p.y, { center: true }),
+				escaped: old.escaped,
+			});
+		}
 		this.state = state;
 		this.progress = animate ? 0 : 1;
 		if (animate) {
@@ -189,8 +196,8 @@ export class Board {
 		);
 		const targets = [...(selected ? [selected] : []), ...cells].slice(0, 4);
 		targets.forEach((p, i) => {
-			const cx = OX + (p.x + 0.5) * TILE,
-				cy = OY + (p.y + 0.5) * TILE;
+			if (p.x < 0 || p.y < 0 || p.x >= this.map.width || p.y >= this.map.height) return;
+			const { x: cx, y: cy } = this.map.tileToWorld(p.x, p.y, { center: true });
 			[
 				[cx, cy - 23, 46, 3],
 				[cx, cy + 23, 46, 3],
@@ -210,10 +217,10 @@ export class Board {
 	private draw(): void {
 		const alpha = this.progress;
 		for (const p of this.state.people) {
-			const old = this.previous.people.find((o) => o.id === p.id)!,
+			const old = this.paths.get(p.id)!,
 				view = this.people.get(p.id)!;
-			view.position.x = OX + (old.x + (p.x - old.x) * alpha + 0.5) * TILE;
-			view.position.y = OY + (old.y + (p.y - old.y) * alpha + 0.5) * TILE;
+			view.position.x = old.from.x + (old.to.x - old.from.x) * alpha;
+			view.position.y = old.from.y + (old.to.y - old.from.y) * alpha;
 			view.visual.visible = !p.escaped || (!old.escaped && alpha < 1);
 			view.visual.opacity = p.escaped ? 1 - alpha : 1;
 		}

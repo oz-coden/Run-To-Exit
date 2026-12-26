@@ -21,12 +21,12 @@ function replay(plan: Plan, attempts: number) {
 it("reproduces all nine steps from the two plans in reverse arrival order", () => {
   const run = replay(solution, 9);
   expect(run.state.cleared).toBe(true);
-  expect(run.history).toHaveLength(9);
+  expect(run.history.size).toBe(10);
 });
 
 it("reproduces a rejected step without committing either move", () => {
   const run = replay(collisionExample, 1);
   expect(run.conflict).not.toBeNull();
   expect(run.state).toBe(run.initial);
-  expect(run.history).toHaveLength(0);
+  expect(run.history.size).toBe(1);
 });

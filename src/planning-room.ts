@@ -1,0 +1,155 @@
+import type { MessageConnection } from "@simpludify/network";
+import { CommandSession } from "@simpludify/session";
+import { fields, integerIn, oneOf, recordValue } from "@simpludify/validation";
+import {
+  emptyPlan,
+  startRun,
+  type Command,
+  type Plan,
+  type Stage,
+} from "./model";
+import { planSchema, rulesVersion, stageRevision } from "./plans";
+
+interface PlanningState {
+  plan: Plan;
+  ready: string[];
+  locked: boolean;
+}
+type Action =
+  | { kind: "edit"; actor: string; program: Command[] }
+  | { kind: "ready" };
+
+// This is the authority for one attempt. The host, never the payload, assigns seats.
+export function planningRoom(stage: Stage, attempt: string) {
+  if (!attempt || stage.people.length !== 2)
+    throw new Error("Expected an attempt and two seats");
+  const schema = planSchema(stage);
+  const envelope = {
+    attempt: oneOf(attempt),
+    revision: integerIn(0, Number.MAX_SAFE_INTEGER),
+    request: integerIn(1, Number.MAX_SAFE_INTEGER),
+  };
+  const edit = fields({
+    ...envelope,
+    kind: oneOf("edit"),
+    actor: schema.actor,
+    program: schema.program,
+  });
+  const ready = fields({ ...envelope, kind: oneOf("ready") });
+  const session = new CommandSession<PlanningState, Action>(
+    { plan: emptyPlan(stage), ready: [], locked: false },
+    {
+      copy: structuredClone,
+      allow: (actor, command, state) =>
+        !state.locked &&
+        (command.kind === "edit"
+          ? actor === command.actor
+          : !state.ready.includes(actor)),
+      apply(actor, command, state) {
+        if (command.kind === "edit") {
+          state.plan[actor] = command.program;
+          state.ready = [];
+        } else {
+          state.ready.push(actor);
+          state.locked = state.ready.length === stage.people.length;
+        }
+        return state;
+      },
+    },
+  );
+  for (const person of stage.people) session.join(person.id);
+  const clients = new Map<string, MessageConnection<string>>();
+  const last = new Map<
+    string,
+    { request: number; text: string; reply: string }
+  >();
+  let disposed = false;
+  const snapshot = () =>
+    JSON.stringify({
+      kind: "snapshot",
+      attempt,
+      stage: stage.id,
+      stageRevision,
+      rules: rulesVersion,
+      ...session.snapshot(),
+    });
+  function send(port: MessageConnection<string>, text: string) {
+    if (port.closed) return;
+    try {
+      port.send(text);
+    } catch {
+      port.close();
+    }
+  }
+  function receive(
+    actor: string,
+    port: MessageConnection<string>,
+    text: string,
+  ) {
+    if (disposed || clients.get(actor) !== port) return;
+    let message: ReturnType<typeof edit> | ReturnType<typeof ready>;
+    try {
+      if (text.length > 32768) throw new RangeError();
+      const value = recordValue(JSON.parse(text));
+      message = value.kind === "edit" ? edit(value) : ready(value);
+    } catch {
+      send(port, JSON.stringify({ kind: "error", reason: "invalid" }));
+      return;
+    }
+    const previous = last.get(actor);
+    if (previous && message.request <= previous.request) {
+      send(
+        port,
+        previous.text === text
+          ? previous.reply
+          : JSON.stringify({
+              kind: "error",
+              reason: "sequence",
+              request: message.request,
+            }),
+      );
+      return;
+    }
+    const result = session.dispatch(actor, message.revision, message);
+    const reply = JSON.stringify({
+      kind: "result",
+      attempt,
+      request: message.request,
+      ...result,
+    });
+    last.set(actor, { request: message.request, text, reply });
+    send(port, reply);
+    if (result.accepted) {
+      for (const client of clients.values())
+        if (client !== port) send(client, snapshot());
+    }
+  }
+  return {
+    connect(actor: string, port: MessageConnection<string>) {
+      if (
+        disposed ||
+        !session.has(actor) ||
+        port.closed ||
+        [...clients.values()].includes(port)
+      )
+        throw new Error("Invalid connection or participant");
+      clients.get(actor)?.close();
+      clients.set(actor, port);
+      port.onClose(() => {
+        if (clients.get(actor) === port) clients.delete(actor);
+      });
+      port.subscribe((text) => receive(actor, port, text));
+      send(port, snapshot());
+    },
+    replay() {
+      const { state } = session.snapshot();
+      return state.locked ? startRun(stage, state.plan) : null;
+    },
+    dispose() {
+      disposed = true;
+      for (const port of [...clients.values()]) port.close();
+      clients.clear();
+      last.clear();
+    },
+  };
+}

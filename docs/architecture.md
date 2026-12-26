@@ -1,14 +1,17 @@
 # 構成と責務
 
-## 公開npm SDKを使う独立プロジェクト
+## SDK の利用範囲
 
-盤面モデルが直接参照する外部パッケージは `@simpludify/grid@0.1.0` のみ。描画と操作には `@simpludify/web@0.4.0` を使う。Web が依存する Core 0.4.0 も同じ Grid を参照する。ローカルと CI の両方で lockfile から `npm ci` で復元する。
+Simpludify の開発版と公開済みの依存パッケージを組み合わせる。[開発環境](../README.md#開発環境)の手順で配布物を準備する。盤面は Grid と Pathfinding、再生は Simulation と History、外部入力は Validation と Persistence を使う。Network と Session を利用する協力プレイの検証はゲームの起動経路から独立させている。
 
 モデルは Node でも実行でき、DOM、PixiJS、描画の初期化を必要としない。Web は Game の非同期起動、シーン、描画、ブラウザ入力を担当する。エラー通知は Game のロガーから購読する。
 
 | ファイル | 責務 |
 | --- | --- |
-| `src/model.ts` | 純粋な世界更新、Grid、BFS、命令、設備、スナップショット、ログ |
+| `src/model.ts` | 純粋な世界更新、経路候補と通行規則、命令、設備、再生履歴 |
+| `src/plans.ts` | 命令のスキーマ、保存形式、ステージと規則の照合 |
+| `src/planning-room.ts` | 二人の編集権限、承認、再接続の検証用管理側 |
+| `src/display.ts` | 利用可能な幅・高さに応じた表示モードの選択 |
 | `src/stage.ts` | オリジナルの地形・設備・人物と検証済み攻略例 |
 | `src/board.ts` | Tilemap、SpriteSheet、人物ActorとComponent、補間、PointerEventとScene所有のAction入力 |
 | `src/main.ts` | Canvas UI/Flex、命令エディタ、再生ペース、ログと画面状態、Gameライフサイクル |
@@ -18,13 +21,13 @@
 
 ## 計画と世界の所有権
 
-編集用 `draft` はプレイヤーが変更できる。`startRun(stage, draft, seed)` はdeep copy/freezeしたステージと計画を持つ新しい実行を生成する。世界の初期状態、最後に確定した状態、成功したステップ履歴、成功/失敗ログを分離する。`advance` は候補にだけ変更を加え、失敗時は受け取った状態そのものを返す。Conflictで停止した実行は新しい実行を作るまで進めない。
+編集用 `draft` はプレイヤーが変更できる。`startRun(stage, draft, seed)` はdeep copy/freezeしたステージと計画を持つ新しい実行を生成する。世界の初期状態、最後に確定した状態、成功したステップ履歴、成功/失敗ログを分離する。`advance` は候補にだけ変更を加え、失敗時は受け取った状態そのものを返す。`stepRun` は再生用の Run を更新する。ステージを固定した後、地形と設備の索引を再利用する。移動先と占有者はステップ単位で集計する。ログは通常と重要イベントのリストに追記し、不変の World と各ログの長さを履歴に記録する。`rewindRun` は古いログの末尾を切り詰める。
 
 ## Simpludifyとゲーム時間
 
 Gameの `scene('puzzle', setup)` でマップ、Actor、Canvas UI、購読、描画更新を所有する。`await game.run('puzzle')` の成功後に再生操作を有効化する。Worldの初期化と再実行はモデルを交換するため、シーン全体を作り直す必要がない。E2Eは、公開APIの `game.changeScene("puzzle")` でSceneを作り直し、古いUIと入力が解放されることを確認する。
 
-SceneのonUpdateが再生ペースを受け持つ。秒数の蓄積から整数世界ステップを順に要求し、その前後を `Scene.presentationTweens` の公開 `Tween.bind` と `Easing.InOutCubic` で補間する。TweenはBoardの表示進捗だけを書き換え、Worldには触れない。速い手動操作や再実行で補間を置き換える際は旧Tweenをfinishして終端を揃える。Scene破棄時はTweenも解除される。世界更新に実フレーム時間は入らない。ゲームの一時停止はこの要求を止め、描画や命令編集を継続する。エンジン全体をpauseする必要はない。
+Scene の onUpdate が StepClock に秒数を渡す。1倍速では0.65秒ごとに1ステップ進む。秒数の蓄積から整数世界ステップを順に要求し、その前後を `Scene.presentationTweens` の公開 `Tween.bind` と `Easing.InOutCubic` で補間する。TweenはBoardの表示進捗だけを書き換え、Worldには触れない。速い手動操作や再実行で補間を置き換える際は旧Tweenをfinishして終端を揃える。Scene破棄時はTweenも解除される。世界更新に実フレーム時間は入らない。ゲームの一時停止はこの要求を止め、描画や命令編集を継続する。エンジン全体をpauseする必要はない。
 
 世界ステップはゲーム固有の整数時間なので、Sceneの秒単位Timerに設備予約を置かない。Timer APIは所有者付きの演出には使えるが、今回の扉予約はWorld内のシリアライズ可能なデータである。画面の更新は `stepRun` が返した確定済みRunだけを読み、設備判定の途中には割り込まない。
 
@@ -34,9 +37,9 @@ SceneのonUpdateが再生ペースを受け持つ。秒数の蓄積から整数�
 
 命令行は再生中と末尾追加時に同じノードを保ち、削除・並べ替えで再構築した場合だけ残る操作へフォーカスを戻す。ログは80件単位のページとCanvasScrollを組み合わせ、全履歴を参照できるまま画面ノード数を抑える。選択したログは実行時の固定計画を基準にし、編集後の同番号の別命令を誤って強調しない。
 
-画面幅850px未満はマップ・命令・ログ・ヘルプのタブを切り替える。広い画面ではマップと選択パネルを並べる。レイアウト判定はCanvasの解決済みboundsを読み、独自のDOMサイズ監視やCSSメディアクエリを持たない。World用スロットの祖先は背景でマップを覆わない。
+画面幅850px未満はマップ・命令・ログ・ヘルプのタブを切り替える。広い画面ではマップと選択パネルを並べる。短い画面では高さも考慮する。表示モードの変更は Web の observeLayout から受け取る。World用スロットの祖先は背景でマップを覆わない。
 
-Sceneを作り直すと画面状態とノードも新しく生成する。Sceneの非アクティブ化でフォーカスを解放し、Action、ポインター、画像、Tween、ネイティブミラーの破棄はSDKへ委ねる。HMR時と明示的な埋め込み解除時には `game.dispose()` を使う。計画はページ内のみ保持する。
+Sceneを作り直すと画面状態とノードも新しく生成する。Sceneの非アクティブ化でフォーカスを解放し、Action、ポインター、画像、Tween、ネイティブミラーの破棄はSDKへ委ねる。HMR時と明示的な埋め込み解除時には `game.dispose()` を使う。下書きは明示操作で localStorage に保存できる。
 
 Canvas UI の見出し、状態、入力エラーは SDK のセマンティックミラーを通じてブラウザに公開する。読み上げと実機 IME の検証範囲は [移行報告](work-reports/2026-11-02-canvas-ui.md) を参照。
 
