@@ -45,3 +45,7 @@ Canvas UI の見出し、状態、入力エラーは SDK のセマンティッ�
 Viteはnpm SDKのESM配布物と公開エントリから読み込まれるCSSをバンドルする。baseは `/Run-To-Exit/`、画像は `new URL(..., import.meta.url)` で解決する。外部フォント・CDN・実行時APIを使わず、静的distだけで動く。起動ルートは1つなのでクライアントルーターやSPA用404変換は不要。
 
 ロックされた実行依存のライセンス文面と一覧をdistへ生成する。`@pixi/colord` パッケージに不足する文面は、`third-party/colord/LICENSE.md` の固定文面で補う。Simpludify自身のMITライセンスはnpmパッケージのLICENSEを使用する。
+
+## 表示領域
+
+画面サイズに応じた配置と全画面の処理は [画面サイズ・回転と全画面表示](display.md) を参照。

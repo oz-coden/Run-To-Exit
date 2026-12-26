@@ -14,6 +14,7 @@ import {
 	type CanvasUI,
 	type SceneContext,
 } from "@simpludify/web";
+import { fullscreenControl, layoutFor } from "./display";
 import { Board } from "./board";
 import {
 	commandText,
@@ -37,8 +38,9 @@ function errorText(error: unknown): string {
 		? error.errors.map(errorText).join("; ")
 		: String(error);
 }
+const surface = document.querySelector<HTMLElement>("#app")!;
 export const game = new Game({
-	parent: document.querySelector<HTMLElement>("#app")!,
+	parent: surface,
 	resolution: { width: 640, height: 448 },
 	maxDelta: 0.25,
 	tokens: { background: "#101f2a" },
@@ -100,7 +102,7 @@ function createScreen(context: SceneContext) {
 	let highlighted: { actor: string; index: number } | null = null;
 	let selectedLog: LogEntry | undefined;
 	let tab = "map",
-		compact = false,
+		layout: ReturnType<typeof layoutFor> = "wide",
 		logPage = 0;
 	const PAGE_SIZE = 80;
 	const initial = initialWorld(stage);
@@ -148,21 +150,20 @@ function createScreen(context: SceneContext) {
 		minHeight: 100,
 		pointerEvents: "none",
 	});
-	const mapPanel = CanvasColumn(
+	const stageTitle = heading("01 / ふたつの合図");
+	const hint = label("S1とS2を同時に操作 → ゲート開放6ステップ");
+	const controls = CanvasScroll(
 		[
-			heading("01 / ふたつの合図"),
-			label("S1とS2を同時に操作 → ゲート開放6ステップ"),
-			region,
-			positions,
-			gate,
 			CanvasRow([play, step, restart], { gap: 6, wrap: true, shrink: 0 }),
 			CanvasRow([label("速度", { alignSelf: "center" }), speed], {
-				gap: 8,
-				shrink: 0,
+				gap: 8, shrink: 0,
 			}),
-			runNote,
-			outcome,
+			positions, gate, outcome, runNote,
 		],
+		{ width: "100%", gap: 8, minHeight: 0 },
+	);
+	const mapPanel = CanvasColumn(
+		[stageTitle, hint, region, controls],
 		{ gap: 8, padding: 12, grow: 1, minWidth: 0 },
 	);
 
@@ -400,7 +401,7 @@ function createScreen(context: SceneContext) {
 		renderLog(true);
 	});
 	const logScroll = CanvasScroll([logItems], { grow: 1, minHeight: 100 });
-	const logs = CanvasColumn(
+	const logs = CanvasScroll(
 		[
 			heading("実行ログ"),
 			filter,
@@ -473,6 +474,14 @@ function createScreen(context: SceneContext) {
 		responsive();
 	}
 	function responsive(): void {
+		const compact = layout !== "wide";
+		const landscape = layout === "landscape";
+		stageTitle.visible = hint.visible = !landscape;
+		mapPanel.setStyle({
+			direction: landscape ? "row" : "column",
+			padding: landscape ? 0 : 12,
+		});
+		controls.setStyle({ width: landscape ? "46%" : "100%" });
 		mapPanel.visible = !compact || tab === "map";
 		editor.visible = tab === "editor" || (!compact && tab === "map");
 		logs.visible = tab === "logs";
@@ -487,6 +496,16 @@ function createScreen(context: SceneContext) {
 			}),
 		);
 	}
+	const fullscreen = button("全画面", () => void display.toggle(), {
+		fontSize: 14, padding: 6, minWidth: 0,
+	});
+	const display = fullscreenControl(surface, (state, pending, failed) => {
+		fullscreen.visible = state !== "unavailable";
+		fullscreen.enabled = !pending;
+		fullscreen.setText(state === "fullscreen" ? "解除" : "全画面");
+		if (failed) runNote.setText("全画面の切り替えが許可されませんでした。");
+	});
+	context.onDispose(() => display.dispose());
 	const root = CanvasColumn(
 		[
 			CanvasRow(
@@ -496,7 +515,7 @@ function createScreen(context: SceneContext) {
 				],
 				{ gap: 8, wrap: true, shrink: 0 },
 			),
-			CanvasRow(tabs, { gap: 5, shrink: 0 }),
+			CanvasRow([...tabs, fullscreen], { gap: 5, shrink: 0 }),
 			content,
 		],
 		{ height: "100%", padding: 10, gap: 10 },
@@ -820,9 +839,9 @@ function createScreen(context: SceneContext) {
 		playing = false;
 	});
 	context.onUpdate((seconds) => {
-		const narrow = root.bounds.width < 850;
-		if (narrow !== compact) {
-			compact = narrow;
+		const nextLayout = layoutFor(root.bounds.width, root.bounds.height);
+		if (nextLayout !== layout) {
+			layout = nextLayout;
 			responsive();
 		}
 		if (!playing) return;
@@ -880,6 +899,7 @@ function createScreen(context: SceneContext) {
 		previous,
 		next,
 		tabs,
+		fullscreen,
 		peopleButtons,
 		get ui() {
 			return ui;

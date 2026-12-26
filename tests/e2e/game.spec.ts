@@ -493,3 +493,74 @@ test("label semantics expose stage help, errors and status", async ({
 	).toHaveCount(1);
 	await expect(page.getByRole("alert")).toContainText("整数を入力してください");
 });
+
+test("landscape preserves the plan, step, controls and tile projection across rotation", async ({ page }) => {
+	await open(page);
+	await hint(page);
+	await transport(page, "1 ステップ →");
+	const note = await text(page, "runNote");
+	expect(note).toContain("Step 1");
+	const initial = page.viewportSize()!;
+	for (const [width, height] of [
+		[844, 295], [844, 390], [640, 320], [915, 412], [390, 844],
+		[initial.width, initial.height],
+	]) {
+		await page.setViewportSize({ width, height });
+		await expect.poll(async () => {
+			await page.clock.runFor(64);
+			return page.evaluate(() => {
+				const { width, height } = window.puzzle.screen.root.bounds;
+				return [width, height];
+			});
+		}).toEqual([width, height]);
+		await page.clock.runFor(64);
+		const layout = await page.evaluate(() => {
+			const { game, screen } = window.puzzle;
+			const view = game.viewport;
+			const controls = [screen.play, screen.step, screen.restart, screen.speed];
+			return {
+				map: view.height,
+				reachable: controls.every((node) => {
+					const { x, y, width, height } = node.bounds;
+					return x >= 0 && y >= 0 && x + width <= innerWidth + 1 &&
+						y + height <= innerHeight + 1 &&
+						screen.ui.containsNode(node, x + width / 2, y + height / 2);
+				}),
+				tile: game.worldToScreen({ space: "world", x: 56 + 2.5 * 48, y: 32 + 6.5 * 48 }),
+			};
+		});
+		expect(layout.reachable, `controls at ${width}x${height}`).toBe(true);
+		if (height < 540) expect(layout.map).toBeGreaterThanOrEqual(height - 110);
+		expect(await text(page, "runNote")).toEqual(note);
+		if (width === 844 && height === 390) {
+			if (test.info().project.use.hasTouch)
+				await page.touchscreen.tap(layout.tile.x, layout.tile.y);
+			else await page.mouse.click(layout.tile.x, layout.tile.y);
+			await page.clock.runFor(32);
+			expect(await text(page, "target")).toBe("対象 (2, 6)");
+		}
+	}
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "runNote")).toContain("Step 2");
+	expect(await text(page, "positions")).toContain("A (3, 3)");
+});
+
+test("fullscreen follows browser exit and stays usable after a rejected request", async ({ page }) => {
+	await open(page);
+	test.skip(!await page.evaluate(() => document.fullscreenEnabled), "Fullscreen unavailable");
+	await activate(page, "全画面");
+	await expect.poll(() => page.evaluate(() =>
+		document.fullscreenElement === document.querySelector("#app"),
+	)).toBe(true);
+	await expect.poll(() => text(page, "fullscreen")).toBe("解除");
+	await page.evaluate(() => document.exitFullscreen());
+	await expect.poll(() => text(page, "fullscreen")).toBe("全画面");
+	await page.evaluate(() => {
+		document.querySelector<HTMLElement>("#app")!.requestFullscreen = () =>
+			Promise.reject(new TypeError("permission denied"));
+	});
+	await activate(page, "全画面");
+	await expect.poll(() => text(page, "runNote")).toContain("許可されませんでした");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "runNote")).toContain("Step 1");
+});
