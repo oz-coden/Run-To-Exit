@@ -126,10 +126,13 @@ export function createEditor(options: {
 		command: Command;
 	}[] = [];
 
+	let painted: CanvasNode[] = [];
 	function rebuildRows(append = false) {
 		if (append && commandRows.length)
 			commandRows[commandRows.length - 1].actions[1].enabled = true;
 		else {
+			// clear() disposes every child, including the highlighted rows.
+			painted = [];
 			commands.clear();
 			commandRows = [];
 		}
@@ -193,7 +196,6 @@ export function createEditor(options: {
 		);
 	}
 
-	let painted: CanvasNode[] = [];
 	function renderCommands() {
 		for (const node of painted) node.setStyle({ background: colors.raised });
 		painted = [];

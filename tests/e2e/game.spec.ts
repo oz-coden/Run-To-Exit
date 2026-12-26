@@ -593,6 +593,7 @@ test("saved drafts, invalid loads and rewind leave execution isolated", async ({
 	expect(await text(page, "status")).toContain("Conflict");
 	await tab(page, "命令");
 	await activate(page, "計画を読込");
+	expect(await text(page, "saveStatus")).toContain("復元しました");
 	expect(await text(page, "draftBadge")).toContain("2命令");
 	expect(await text(page, "status")).toContain("Conflict");
 	await page.evaluate(() => localStorage.setItem("run-to-exit.draft", "{}"));
