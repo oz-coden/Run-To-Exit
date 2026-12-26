@@ -436,3 +436,93 @@ it("shares a frozen route across history and resumes at the rewound cursor", () 
   });
   expect(run.state.cleared).toBe(true);
 });
+
+it("shares idle records, unchanged arrays and immutable history frames", () => {
+  const r = startRun(room(), { A: [move("up")], B: [] });
+  const before = r.state;
+  stepRun(r);
+  expect(r.state.people[0]).not.toBe(before.people[0]);
+  expect(r.state.people[1]).toBe(before.people[1]);
+  expect(r.state.doors).toBe(before.doors);
+  expect(r.state.pending).toBe(before.pending);
+  const arrived = r.state;
+  stepRun(r);
+  expect(r.state.people).toBe(arrived.people);
+  expect(Object.isFrozen(r.history.current)).toBe(true);
+  rewindRun(r);
+  expect(r.state).toBe(arrived);
+});
+
+it("changes only scheduled doors and restores their schedule on rewind", () => {
+  const s = room();
+  s.doors.push({ ...s.doors[0], id: "later", y: 3, delay: 2 });
+  const r = startRun(s, { A: [{ kind: "interact", target: "s" }], B: [] });
+  const initial = r.state;
+  stepRun(r);
+  expect(r.state.doors[1]).toBe(initial.doors[1]);
+  const opened = r.state;
+  stepRun(r);
+  expect(r.state.pending).toBe(opened.pending);
+  expect(r.state.doors).toBe(opened.doors);
+  stepRun(r);
+  expect(r.state.doors[1].open).toBe(true);
+  expect(r.state.doors[0]).toBe(opened.doors[0]);
+  rewindRun(r);
+  expect(r.state.doors).toBe(opened.doors);
+  ticks(r, 2);
+  expect(r.state.doors.map((d) => d.open)).toEqual([false, true]);
+});
+
+it("isolates an external world even if no program runs", () => {
+  const s = room();
+  const raw = structuredClone(initialWorld(s));
+  const result = advance(s, emptyPlan(s), raw);
+  raw.people[0].x = 4;
+  raw.doors[0].open = true;
+  expect(result.state.people[0].x).toBe(1);
+  expect(result.state.doors[0].open).toBe(false);
+});
+
+it("keeps exhausted actors on the board and handles starting exits", () => {
+  const s = room();
+  const r = startRun(s, { A: [move("right", 2)], B: [] });
+  ticks(r, 2);
+  expect(r.conflict?.kind).toBe("occupied");
+  s.exits.push({ x: 3, y: 2 });
+  const cleared = startRun(s, { A: [move("right", 4)], B: [] });
+  ticks(cleared, 4);
+  expect(cleared.state.cleared).toBe(true);
+  rewindRun(cleared);
+  expect(stepRun(cleared).state.cleared).toBe(true);
+});
+
+it("indexes mutable world rows by identity and rechecks a replacement plan", () => {
+  const s = room();
+  const state = structuredClone(initialWorld(s));
+  state.people.reverse();
+  const idle = advance(s, emptyPlan(s), state);
+  const result = advance(s, { A: [move("up")], B: [] }, idle.state);
+  expect(result.state.people[1]).toMatchObject({ id: "A", y: 1 });
+  expect(result.state.people[0].y).toBe(2);
+});
+
+it("rebuilds occupancy when a prior world branches or a failed step rolls back", () => {
+  const s = room();
+  const base = initialWorld(s);
+  const branch = advance(s, { A: [move("right")], B: [] }, base);
+  expect(branch.ok).toBe(true);
+  const other = advance(s, { A: [], B: [move("left")] }, base);
+  expect(other.ok).toBe(true);
+  const blocked = { A: [], B: [move("left")] };
+  for (let i = 0; i < 2; i++) {
+    const failed = advance(s, blocked, branch.state);
+    expect(failed).toMatchObject({ ok: false, conflict: { kind: "occupied" } });
+  }
+  const free = advance(
+    s,
+    { A: [move("right"), move("left")], B: [] },
+    branch.state,
+  );
+  expect(free.ok).toBe(true);
+  expect(advance(s, blocked, free.state).ok).toBe(true);
+});
