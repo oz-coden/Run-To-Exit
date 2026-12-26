@@ -4,7 +4,7 @@ import {
   readFileSync,
   readdirSync,
 } from "node:fs";
-copyFileSync("node_modules/@simpludify/core/LICENSE", "dist/SIMPLUDIFY-LICENSE.txt");
+copyFileSync("node_modules/@simpludify/web/LICENSE", "dist/SIMPLUDIFY-LICENSE.txt");
 const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
 const notices = [
   "Run To Exit uses Simpludify (MIT). See SIMPLUDIFY-LICENSE.txt.",

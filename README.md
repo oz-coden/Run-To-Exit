@@ -61,13 +61,8 @@ Step 1で同時操作、ゲートは2〜7で開放。Aは7で脱出、Bは6で�
 Node.js **22.12以上**（CIは24）、npmが必要です。
 
 ```sh
-git clone --branch feat/simpludify-0.4.0-landscape https://github.com/oz-coden/Run-To-Exit.git
+git clone https://github.com/oz-coden/Run-To-Exit.git
 cd Run-To-Exit
-git clone --no-checkout https://github.com/oz-coden/Simpludify.git .engine
-git -C .engine checkout --detach 9152490b7cc6d50846baf0d75e07919872bb0ffe
-npm --prefix .engine ci --ignore-scripts
-npm --prefix .engine run pack:packages
-npm run prepare:sdk
 npm ci
 npm run dev
 ```
@@ -76,9 +71,7 @@ npm run dev
 
 ### Simpludifyの固定と更新
 
-この開発ブランチでは、[Simpludify の固定コミット](https://github.com/oz-coden/Simpludify/commit/9152490b7cc6d50846baf0d75e07919872bb0ffe) から Core・Web 0.5.0 と新規7パッケージ 0.1.0 の開発版を作ります。公開済みの18パッケージは npm から取得します。配布物だけを読み込み、開発版のアーカイブも `package-lock.json` の integrity で検証します。Windows での SDK 取得時は `git -c core.autocrlf=false clone` と `git -C .engine -c core.autocrlf=false checkout` を使い、改行の変換を防いでください。
-
-`npm run prepare:sdk -- ../Simpludify` で、同じコミットをビルド済みの別ディレクトリも指定できます。ゲームの実行中に SDK を取得する処理はありません。SDK を更新するときは CI の固定コミット、パッケージ指定とロックを一緒に更新してください。
+[Simpludify v0.5.0](https://github.com/oz-coden/Simpludify/releases/tag/v0.5.0) の公開パッケージを npm から取得します。Web とその依存先の Core は 0.5.0、機能別パッケージは各 0.1.0 です。ゲームの実行中に SDK をダウンロードする処理はありません。更新時は直接依存のバージョンを固定し、`package-lock.json` を更新して `npm run verify` で動作を確認してください。
 
 ビルドでは実行依存のライセンスを `dist/THIRD-PARTY-NOTICES.txt`、版・integrityの一覧を `dist/dependencies.json` に出力します。SimpludifyのMIT文面はインストール済みSDKから取得します。`@pixi/colord`の不足するMIT文面のみ `third-party/colord/LICENSE.md` で補います。
 

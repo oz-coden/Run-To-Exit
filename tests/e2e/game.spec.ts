@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import type { CanvasNode } from "@simpludify/web";
 import { PNG } from "pngjs";
@@ -431,13 +432,25 @@ test("production subpath, registry inventory and 320/390 layouts stay healthy", 
 	});
 	await page.clock.runFor(32);
 	const inventory = await (await request.get("dependencies.json")).json();
-	for (const name of ["@simpludify/core", "@simpludify/web"])
-		expect(
-			inventory.find((p: { name: string }) => p.name === name),
-		).toMatchObject({
-			version: process.env.E2E_SDK_VERSION ?? "0.5.0",
+	const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8")) as {
+		packages: Record<string, { version: string; integrity: string }>;
+	};
+	const sdk = Object.keys(packages).filter((path) =>
+		path.startsWith("node_modules/@simpludify/"),
+	);
+	expect(sdk).toEqual(expect.arrayContaining([
+		"node_modules/@simpludify/core",
+		"node_modules/@simpludify/web",
+	]));
+	for (const path of sdk) {
+		const name = path.slice("node_modules/".length);
+		const { version, integrity } = packages[path];
+		expect(inventory.find((p: { name: string }) => p.name === name)).toMatchObject({
+			version,
+			integrity,
 			license: "MIT",
 		});
+	}
 	expect(await (await request.get("THIRD-PARTY-NOTICES.txt")).text()).toContain(
 		"Vlad Shilov",
 	);

@@ -13,20 +13,18 @@
     "build": "vite build --base /Run-To-Exit/ && node scripts/notices.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "test:e2e": "playwright test",
-    "verify": "npm run check && npm test && npm run build && npm run test:e2e",
-    "prepare:sdk": "node scripts/test-sdk-candidate.mjs"
+    "verify": "npm run check && npm test && npm run build && npm run test:e2e"
   },
   "dependencies": {
-    "@simpludify/core": "file:.sdk/simpludify-core-0.5.0.tgz",
     "@simpludify/grid": "0.1.0",
-    "@simpludify/history": "file:.sdk/simpludify-history-0.1.0.tgz",
-    "@simpludify/network": "file:.sdk/simpludify-network-0.1.0.tgz",
-    "@simpludify/pathfinding": "file:.sdk/simpludify-pathfinding-0.1.0.tgz",
-    "@simpludify/persistence": "file:.sdk/simpludify-persistence-0.1.0.tgz",
-    "@simpludify/session": "file:.sdk/simpludify-session-0.1.0.tgz",
-    "@simpludify/simulation": "file:.sdk/simpludify-simulation-0.1.0.tgz",
-    "@simpludify/validation": "file:.sdk/simpludify-validation-0.1.0.tgz",
-    "@simpludify/web": "file:.sdk/simpludify-web-0.5.0.tgz"
+    "@simpludify/history": "0.1.0",
+    "@simpludify/network": "0.1.0",
+    "@simpludify/pathfinding": "0.1.0",
+    "@simpludify/persistence": "0.1.0",
+    "@simpludify/session": "0.1.0",
+    "@simpludify/simulation": "0.1.0",
+    "@simpludify/validation": "0.1.0",
+    "@simpludify/web": "0.5.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
@@ -36,16 +34,5 @@
     "typescript": "7.0.2",
     "vite": "8.3.5",
     "vitest": "5.0.5"
-  },
-  "overrides": {
-    "@simpludify/core": "$@simpludify/core",
-    "@simpludify/history": "$@simpludify/history",
-    "@simpludify/network": "$@simpludify/network",
-    "@simpludify/pathfinding": "$@simpludify/pathfinding",
-    "@simpludify/persistence": "$@simpludify/persistence",
-    "@simpludify/session": "$@simpludify/session",
-    "@simpludify/simulation": "$@simpludify/simulation",
-    "@simpludify/validation": "$@simpludify/validation",
-    "@simpludify/web": "$@simpludify/web"
   }
 }

@@ -23,17 +23,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/checkout@v4
-        with:
-          repository: oz-coden/Simpludify
-          ref: 9152490b7cc6d50846baf0d75e07919872bb0ffe
-          path: .engine
-          persist-credentials: false
-      - run: npm ci --ignore-scripts
-        working-directory: .engine
-      - run: npm run pack:packages
-        working-directory: .engine
-      - run: npm run prepare:sdk
       - run: npm ci
       - run: npm run check
       - run: npm test
