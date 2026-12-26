@@ -38,7 +38,10 @@ export class Board {
 		{ actor: Actor; position: Transform; visual: Renderable }
 	>();
 	private readonly outlines: { position: Transform; visual: Renderable }[] = [];
-	private readonly paths = new Map<string, { from: Point; to: Point; escaped: boolean }>();
+	private readonly paths = new Map<
+		string,
+		{ from: Point; to: Point; escaped: boolean }
+	>();
 	private state: World;
 	private selected = "A";
 	private progress = 1;
@@ -70,6 +73,9 @@ export class Board {
 			this.map.set(s.x, s.y, i === 0 ? "s1" : "s2"),
 		);
 		stage.exits.forEach((e) => this.map.set(e.x, e.y, "exit"));
+		stage.doors.forEach((door, i) =>
+			this.map.set(door.x, door.y, initial.doors[i].open ? "open" : "closed"),
+		);
 		for (const [i, p] of stage.people.entries()) {
 			const actor = new Actor({ id: `person-${p.id}` });
 			const position = actor.add(new Transform());
@@ -149,8 +155,10 @@ export class Board {
 	sync(state: World, animate: boolean, duration = 0.24): void {
 		// Finish an interrupted display transition before replacing its immutable endpoints.
 		this.animation?.finish();
-		for (const p of state.people) {
-			const old = this.state.people.find(o => o.id === p.id)!;
+		const previous = this.state;
+		// World transactions preserve the stage roster and door order.
+		for (const [index, p] of state.people.entries()) {
+			const old = previous.people[index];
 			this.paths.set(p.id, {
 				from: this.map.tileToWorld(old.x, old.y, { center: true }),
 				to: this.map.tileToWorld(p.x, p.y, { center: true }),
@@ -177,12 +185,11 @@ export class Board {
 				),
 			);
 		}
-		for (const door of this.stage.doors)
-			this.map.set(
-				door.x,
-				door.y,
-				state.doors.find((d) => d.id === door.id)?.open ? "open" : "closed",
-			);
+		for (const [index, door] of this.stage.doors.entries()) {
+			const { open } = state.doors[index];
+			if (previous.doors[index].open !== open)
+				this.map.set(door.x, door.y, open ? "open" : "closed");
+		}
 		this.draw();
 	}
 	select(id: string): void {
@@ -196,7 +203,8 @@ export class Board {
 		);
 		const targets = [...(selected ? [selected] : []), ...cells].slice(0, 4);
 		targets.forEach((p, i) => {
-			if (p.x < 0 || p.y < 0 || p.x >= this.map.width || p.y >= this.map.height) return;
+			if (p.x < 0 || p.y < 0 || p.x >= this.map.width || p.y >= this.map.height)
+				return;
 			const { x: cx, y: cy } = this.map.tileToWorld(p.x, p.y, { center: true });
 			[
 				[cx, cy - 23, 46, 3],

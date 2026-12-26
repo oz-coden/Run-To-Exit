@@ -3,6 +3,7 @@ import { CommandSession } from "@simpludify/session";
 import { fields, integerIn, oneOf, recordValue } from "@simpludify/validation";
 import {
   emptyPlan,
+  freeze,
   startRun,
   type Command,
   type Plan,
@@ -39,21 +40,27 @@ export function planningRoom(stage: Stage, attempt: string) {
   const session = new CommandSession<PlanningState, Action>(
     { plan: emptyPlan(stage), ready: [], locked: false },
     {
-      copy: structuredClone,
+      // The decoder owns each program. Freeze new branches once and
+      // retain unchanged programs across revisions.
+      copy: freeze,
       allow: (actor, command, state) =>
         !state.locked &&
         (command.kind === "edit"
           ? actor === command.actor
           : !state.ready.includes(actor)),
       apply(actor, command, state) {
-        if (command.kind === "edit") {
-          state.plan[actor] = command.program;
-          state.ready = [];
-        } else {
-          state.ready.push(actor);
-          state.locked = state.ready.length === stage.people.length;
-        }
-        return state;
+        if (command.kind === "edit")
+          return {
+            plan: { ...state.plan, [actor]: command.program },
+            ready: [],
+            locked: false,
+          };
+        const ready = [...state.ready, actor];
+        return {
+          plan: state.plan,
+          ready,
+          locked: ready.length === stage.people.length,
+        };
       },
     },
   );

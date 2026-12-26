@@ -14,7 +14,14 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Cor
 | `src/display.ts` | 利用可能な幅・高さに応じた表示モードの選択 |
 | `src/stage.ts` | オリジナルの地形・設備・人物と検証済み攻略例 |
 | `src/board.ts` | Tilemap、SpriteSheet、人物ActorとComponent、補間、PointerEventとScene所有のAction入力 |
-| `src/main.ts` | Canvas UI/Flex、命令エディタ、再生ペース、ログと画面状態、Gameライフサイクル |
+| `src/main.ts` | Game の起動、エラー表示の接続、終了 |
+| `src/playback.ts` | StepClock と実行中の Run の所有、再生・停止・巻き戻し |
+| `src/ui/puzzle-screen.ts` | 画面の組み立て、レイアウト、全画面制御、Scene への接続 |
+| `src/ui/map-panel.ts` | 盤面領域、再生ボタン、実行結果 |
+| `src/ui/command-form.ts` | 命令入力と検証、マップからの座標指定 |
+| `src/ui/command-editor.ts` | 下書き、保存、命令の編集、実行計画との差分と強調表示 |
+| `src/ui/log-panel.ts` | ログの絞り込み、ページ移動、イベント選択 |
+| `src/ui/help.ts`、`src/ui/widgets.ts` | 操作説明、共通の表示部品 |
 | `src/assets/*.svg` | 独自に作成したタイルと人物の図形 |
 | `tests/unit` | Nodeでの世界更新検証 |
 | `tests/e2e` | プレイヤーの操作による本番バンドル検証 |
@@ -31,7 +38,7 @@ Scene の onUpdate が StepClock に秒数を渡す。1倍速では0.65秒ごと
 
 世界ステップはゲーム固有の整数時間なので、Sceneの秒単位Timerに設備予約を置かない。Timer APIは所有者付きの演出には使えるが、今回の扉予約はWorld内のシリアライズ可能なデータである。画面の更新は `stepRun` が返した確定済みRunだけを読み、設備判定の途中には割り込まない。
 
-`Board` はScene所有のTilemap、Actor、Transform、Renderableを用い、地形と人物を表示する。閉じた扉や占有の判定はCollisionWorldではなく整数モデルが担当する。連続座標のSolid補正はパズル規則に不要。画面を組み立てるmainがCanvasのFlexレイアウトでWorld用の非対話領域を確保し、公開APIの `game.bindViewport(ui, region)` でViewportへ接続する。ヒントの折り返しやリサイズへの追従とScene破棄時の解放はSDKが担当し、Board固有のResizeObserverやHUDの固定高さを持たない。PointerClickのworld座標をTilemap.worldToTileへ渡す。
+`Board` はScene所有のTilemap、Actor、Transform、Renderableを用い、地形と人物を表示する。閉じた扉や占有の判定はCollisionWorldではなく整数モデルが担当する。連続座標のSolid補正はパズル規則に不要。画面を組み立てる `createScreen` がCanvasのFlexレイアウトでWorld用の非対話領域を確保し、公開APIの `game.bindViewport(ui, region)` でViewportへ接続する。ヒントの折り返しやリサイズへの追従とScene破棄時の解放はSDKが担当し、Board固有のResizeObserverやHUDの固定高さを持たない。PointerClickのworld座標をTilemap.worldToTileへ渡す。
 
 人物選択、再生操作、命令フォーム、ログ、ヘルプはCanvas UIを使う。入力欄と選択ポップアップのDOMはSDKが所有し、ゲームはHTML要素やネイティブ入力イベントを組み立てない。マップの矢印・Enter / Space入力も `context.actions` と `onPressed` にまとめる。Canvasの操作にフォーカスしている間、またはマップを隠した狭幅タブでは対象マスを動かさない。
 
@@ -52,3 +59,10 @@ Viteはnpm SDKのESM配布物と公開エントリから読み込まれるCSSを
 ## 表示領域
 
 画面サイズに応じた配置と全画面の処理は [画面サイズ・回転と全画面表示](display.md) を参照。
+
+
+## 経路と表示の更新コスト
+
+自動移動の開始時に経路を決め、確定済みの全ステップで同じ読み取り専用配列を共有する。`progress` は次に読む座標の添字であり、巻き戻すとその時点の添字に戻る。各ステップで次のマスの通行可否と同時移動の衝突を再判定する。外部から渡された未確定の World はコピーしてから処理する。
+
+人物と扉の配列はステージの登録順を保つ。処理順だけを人物 ID 順に固定する。盤面は開閉に変化があった扉だけを更新する。再生中は命令行を再構築せず、強調対象を更新する。ログは表示中のページに追記し、巻き戻しやフィルター変更時に再構築する。

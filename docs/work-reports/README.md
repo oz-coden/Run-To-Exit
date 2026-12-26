@@ -6,3 +6,5 @@
 - [Canvas UI migration](2026-11-02-canvas-ui.md)
 
 - [Simpludify v0.5.0 adoption](2026-12-27-sdk-v0.5.0.md)
+
+- [Playback and history costs](2026-12-27-playback.md)

@@ -4,6 +4,7 @@ import {
   emptyPlan,
   initialWorld,
   startRun,
+  rewindRun,
   stepRun,
   type Command,
   type Plan,
@@ -407,4 +408,31 @@ describe("timing boundaries and durable trace data", () => {
     expect(r.conflict?.kind).toBe("unreachable");
     expect(r.state.step).toBe(0);
   });
+});
+
+it("shares a frozen route across history and resumes at the rewound cursor", () => {
+  const strip = {
+    ...room(),
+    rows: [".".repeat(241)],
+    switches: [],
+    doors: [],
+    people: [{ ...room().people[0], x: 0, y: 0 }],
+    exits: [{ x: 240, y: 0 }],
+  };
+  const run = startRun(strip, { A: [{ kind: "go", x: 240, y: 0 }] });
+  const first = stepRun(run).state.people[0];
+  expect(first.path).toHaveLength(240);
+  expect(Object.isFrozen(first.path?.[0])).toBe(true);
+  ticks(run, 199);
+  expect(run.state.people[0].path).toBe(first.path);
+  for (let i = 0; i < 199; i++) expect(rewindRun(run)).toBe(true);
+  expect(run.state.people[0]).toBe(first);
+  expect(stepRun(run).state.people[0]).toMatchObject({ x: 2, progress: 2 });
+  ticks(run, 238);
+  expect(run.state.people[0]).toMatchObject({
+    x: 240,
+    path: null,
+    progress: 0,
+  });
+  expect(run.state.cleared).toBe(true);
 });
