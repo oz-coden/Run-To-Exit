@@ -443,18 +443,7 @@ test("production subpath, registry inventory and 320/390 layouts stay healthy", 
 	);
 	for (const width of [900, 390, 320]) {
 		await page.setViewportSize({ width, height: 844 });
-		// Let the browser deliver Game's ResizeObserver before advancing the paused
-		// clock. The next scene update then selects the layout for the new size.
-		await page.evaluate(
-			() =>
-				new Promise<void>((resolve) => {
-					const observer = new ResizeObserver(() => {
-						observer.disconnect();
-						resolve();
-					});
-					observer.observe(window.puzzle.game.element);
-				}),
-		);
+		await waitForSurface(page, width, 844);
 		await tab(page, "マップ");
 		const layout = await page.evaluate(() => {
 			const { game, screen } = window.puzzle;
@@ -494,6 +483,25 @@ test("label semantics expose stage help, errors and status", async ({
 	await expect(page.getByRole("alert")).toContainText("整数を入力してください");
 });
 
+// The Playwright clock is paused, but ResizeObserver runs on the browser's
+// rendering clock. Wait for the real surface before advancing simulation time.
+async function waitForSurface(page: Page, width: number, height: number) {
+	await page.evaluate(({ width, height }) => new Promise<void>((resolve) => {
+		const surface = window.puzzle.game.element;
+		const observer = new ResizeObserver(() => {
+			if (surface.clientWidth !== width || surface.clientHeight !== height) return;
+			observer.disconnect();
+			resolve();
+		});
+		observer.observe(surface);
+	}), { width, height });
+	await page.clock.runFor(64);
+	expect(await page.evaluate(() => {
+		const { width, height } = window.puzzle.screen.root.bounds;
+		return [width, height];
+	})).toEqual([width, height]);
+}
+
 test("landscape preserves the plan, step, controls and tile projection across rotation", async ({ page }) => {
 	await open(page);
 	await hint(page);
@@ -502,18 +510,12 @@ test("landscape preserves the plan, step, controls and tile projection across ro
 	expect(note).toContain("Step 1");
 	const initial = page.viewportSize()!;
 	for (const [width, height] of [
-		[844, 295], [844, 390], [640, 320], [915, 412], [390, 844],
+		[519, 295], [469, 320], [480, 320], [844, 295], [844, 390],
+		[640, 320], [915, 412], [844, 540], [390, 844],
 		[initial.width, initial.height],
 	]) {
 		await page.setViewportSize({ width, height });
-		await expect.poll(async () => {
-			await page.clock.runFor(64);
-			return page.evaluate(() => {
-				const { width, height } = window.puzzle.screen.root.bounds;
-				return [width, height];
-			});
-		}).toEqual([width, height]);
-		await page.clock.runFor(64);
+		await waitForSurface(page, width, height);
 		const layout = await page.evaluate(() => {
 			const { game, screen } = window.puzzle;
 			const view = game.viewport;
@@ -530,7 +532,9 @@ test("landscape preserves the plan, step, controls and tile projection across ro
 			};
 		});
 		expect(layout.reachable, `controls at ${width}x${height}`).toBe(true);
-		if (height < 540) expect(layout.map).toBeGreaterThanOrEqual(height - 110);
+		if (height <= 540) {
+			expect(layout.map).toBeGreaterThanOrEqual(width < 470 ? 90 : height - 110);
+		}
 		expect(await text(page, "runNote")).toEqual(note);
 		if (width === 844 && height === 390) {
 			if (test.info().project.use.hasTouch)

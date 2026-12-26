@@ -476,12 +476,17 @@ function createScreen(context: SceneContext) {
 	function responsive(): void {
 		const compact = layout !== "wide";
 		const landscape = layout === "landscape";
-		stageTitle.visible = hint.visible = !landscape;
+		const short = layout === "short";
+		stageTitle.visible = hint.visible = !landscape && !short;
+		region.setStyle({ minHeight: short ? "45%" : 100 });
 		mapPanel.setStyle({
 			direction: landscape ? "row" : "column",
-			padding: landscape ? 0 : 12,
+			padding: landscape || short ? 0 : 12,
 		});
-		controls.setStyle({ width: landscape ? "46%" : "100%" });
+		controls.setStyle({
+			width: landscape ? "46%" : "100%",
+			minHeight: short ? "50%" : 0,
+		});
 		mapPanel.visible = !compact || tab === "map";
 		editor.visible = tab === "editor" || (!compact && tab === "map");
 		logs.visible = tab === "logs";
