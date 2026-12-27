@@ -12,12 +12,17 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    # Software WebGL at the desktop resolution runs the full chapter in addition to the editor suite.
-    timeout-minutes: ${{ matrix.project == 'desktop' && 15 || 10 }}
+    # Software WebGL needs time for viewport changes and the full chapter on slower runners.
+    timeout-minutes: ${{ contains(matrix.project, 'canvas2d') && 10 || 15 }}
     strategy:
       fail-fast: false
       matrix:
-        project: [desktop, compact, narrow, desktop-canvas2d, compact-canvas2d, narrow-canvas2d]
+        project: [compact, narrow, desktop-canvas2d, compact-canvas2d, narrow-canvas2d]
+        # Split individual desktop WebGL tests, keeping a single browser worker per runner.
+        include:
+          - { project: desktop, shard: 1 }
+          - { project: desktop, shard: 2 }
+          - { project: desktop, shard: 3 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,21 +34,24 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --project=${{ matrix.project }}
+      - run: >-
+          npm run test:e2e -- --project=${{ matrix.project }}
+          ${{ matrix.shard && format('--fully-parallel --shard={0}/3 --timeout=180000', matrix.shard) || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-report-${{ matrix.project }}
+          name: browser-report-${{ matrix.project }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
           path: |
             playwright-report
             test-results
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        if: matrix.project != 'desktop' || matrix.shard == 1
         with:
           name: web-build-${{ matrix.project }}
           path: dist
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && matrix.project == 'desktop'
+        if: github.ref == 'refs/heads/main' && matrix.project == 'desktop' && matrix.shard == 1
         with:
           path: dist
   deploy:
