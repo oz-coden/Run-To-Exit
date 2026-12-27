@@ -7,7 +7,7 @@ import {
   startRun,
   stepRun,
 } from "../../src/model";
-import { draftCodec, planSchema } from "../../src/plans";
+import { draftCodec, planSchema, rulesVersion } from "../../src/plans";
 import { planningRoom } from "../../src/planning-room";
 import { collisionExample, solution, stage } from "../../src/stage";
 
@@ -24,8 +24,11 @@ it("validates a saved draft before replacing anything, including the stage and r
   saves.save(store, solution, 42);
   expect(saves.load(store)).toMatchObject({ seed: 42, plan: solution });
   const original = JSON.parse(String(data));
+  expect(original.data.rules).toBe(rulesVersion);
+  data = JSON.stringify({ ...original, data: { ...original.data, rules: 1 } });
+  expect(saves.load(store)).toMatchObject({ seed: 42, plan: solution });
   for (const patch of [
-    { rules: 2 },
+    { rules: rulesVersion + 1 },
     { stage: "other" },
     { revision: 2 },
     { seed: -1 },

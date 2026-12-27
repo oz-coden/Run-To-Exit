@@ -113,9 +113,9 @@ export const rooms = freeze<Room[]>([
     stage: junction,
     requires: [relay.id],
     lesson: "通路の譲り合い",
-    hint: "相手が出ていくマスには、同じステップでは入れません。",
-    solution: { A: [go(4, 4)], B: [wait(2), go(4, 4)] },
-    failure: { A: [go(4, 4)], B: [wait(1), go(4, 4)] },
+    hint: "相手が角を曲がるとき、同じ手でそのマスに入れます。",
+    solution: { A: [go(4, 4)], B: [wait(1), go(4, 4)] },
+    failure: { A: [go(4, 4)], B: [go(4, 4)] },
   },
   {
     stage: delayed,

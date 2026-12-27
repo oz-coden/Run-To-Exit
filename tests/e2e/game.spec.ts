@@ -862,7 +862,7 @@ test("restores all five sectors from a fresh profile, including the optional bra
 		}
 		await hint(page);
 		await tab(page, "マップ");
-		const steps = [3, 7, 9, 6, 10][i];
+		const steps = [3, 7, 9, 5, 10][i];
 		await page.evaluate((n) => {
 			for (let j = 0; j < n; j++) window.puzzle.screen.step.activate();
 		}, steps);

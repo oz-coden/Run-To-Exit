@@ -69,26 +69,104 @@ describe("world transactions", () => {
     expect(result.conflict.commands).toHaveLength(2);
     expect(result.logs.map((l) => l.kind)).toEqual(["conflict"]);
   });
-  it.each(["swap", "chain", "stationary"])(
-    "rejects occupancy at step start: %s",
-    (type) => {
+  it.each([
+    ["right", 3, 2],
+    ["up", 2, 1],
+    ["down", 2, 3],
+  ] as const)("enters the cell B vacates by moving %s", (direction, x, y) => {
+    const s = room();
+    s.people[1].x = 2;
+    const r = startRun(s, { A: [move("right")], B: [move(direction)] });
+    stepRun(r);
+    expect(r.conflict).toBeNull();
+    expect(r.state.people).toMatchObject([
+      { x: 2, y: 2 },
+      { x, y },
+    ]);
+    const moved = r.state;
+    expect(rewindRun(r)).toBe(true);
+    expect(r.state).toBe(r.initial);
+    expect(stepRun(r).state).toEqual(moved);
+  });
+  it.each([
+    ["swap", [move("left")]],
+    ["exhausted", []],
+    ["waiting", [{ kind: "wait", steps: 1 }]],
+    ["operating", [{ kind: "interact", target: "s" }]],
+    ["already at the goal", [{ kind: "go", x: 2, y: 2 }]],
+  ] as [string, Command[]][])(
+    "rejects entry when B is %s",
+    (scenario, commands) => {
       const s = room();
       s.people[1].x = 2;
-      const r = stepRun(
-        startRun(s, {
-          A: [move("right")],
-          B:
-            type === "swap"
-              ? [move("left")]
-              : type === "chain"
-                ? [move("right")]
-                : [],
-        }),
-      );
-      expect(r.conflict?.kind).toBe("occupied");
-      expect(r.state.step).toBe(0);
+      s.switches[0].x = 2;
+      const r = stepRun(startRun(s, { A: [move("right")], B: commands }));
+      expect(r.conflict).toMatchObject({
+        kind: "occupied",
+        actors: ["A", "B"],
+      });
+      expect(r.conflict?.cells).toHaveLength(scenario === "swap" ? 2 : 1);
+      expect(r.state).toBe(r.initial);
+      expect(r.logs.map((e) => e.kind)).toEqual(["conflict"]);
     },
   );
+  it("retains the follower's occupancy across multiple moves and a branch", () => {
+    const s = room();
+    s.people[1].x = 2;
+    s.people.push({ ...s.people[1], id: "C", x: 3 });
+    const r = startRun(s, {
+      A: [move("right")],
+      B: [move("right"), move("left")],
+      C: [move("down")],
+    });
+    stepRun(r);
+    expect(r.conflict).toBeNull();
+    expect(r.state.people).toMatchObject([
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+      { x: 3, y: 3 },
+    ]);
+    const base = r.state;
+    for (let i = 0; i < 2; i++) {
+      stepRun(r);
+      expect(r.conflict).toMatchObject({
+        kind: "occupied",
+        actors: ["B", "A"],
+      });
+      expect(r.state).toBe(base);
+      expect(rewindRun(r)).toBe(true);
+    }
+  });
+  it("rolls everyone back if a leader cannot leave", () => {
+    const s = room();
+    s.people[1].x = 2;
+    s.boxes.push({ id: "box", x: 3, y: 2 });
+    const r = stepRun(startRun(s, { A: [move("right")], B: [move("right")] }));
+    expect(r.conflict).toMatchObject({ kind: "blocked", actors: ["B"] });
+    expect(r.state).toBe(r.initial);
+  });
+  it("checks the follower on a gate as the leader escapes", () => {
+    const s = room();
+    s.people[0].x = 2;
+    s.switches[0].x = 2;
+    s.doors[0].duration = 2;
+    const plan = {
+      A: [{ kind: "interact" as const, target: "s" }, move("right", 2)],
+      B: [{ kind: "wait" as const, steps: 1 }, move("right", 2)],
+    };
+    const r = ticks(startRun(s, plan), 2);
+    const previous = r.state;
+    stepRun(r);
+    expect(r.conflict).toMatchObject({ kind: "door-closing", actors: ["A"] });
+    expect(r.state).toBe(previous);
+    s.doors[0].duration = 3;
+    const pass = ticks(startRun(s, plan), 3);
+    expect(pass.conflict).toBeNull();
+    expect(pass.state.people).toMatchObject([
+      { x: 4, escaped: false },
+      { x: 5, escaped: true },
+    ]);
+  });
   it.each(["wall", "outside", "box"])(
     "rejects blocked direct movement: %s",
     (type) => {

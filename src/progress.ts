@@ -7,7 +7,15 @@ import {
   type Decoder,
 } from "@simpludify/validation";
 import { rooms, unlocked, type Room } from "./chapter";
-import { startRun, stepRun, type Plan, type Run, type Stage } from "./model";
+import {
+  advance,
+  same,
+  startRun,
+  stepRun,
+  type Plan,
+  type Run,
+  type Stage,
+} from "./model";
 import { commandLimit, planSchema, rulesVersion, stageRevision } from "./plans";
 
 export interface Program {
@@ -19,7 +27,7 @@ interface Attempt extends Program {
 }
 export interface Interruption {
   draft: Program;
-  run: (Attempt & { conflict: boolean }) | null;
+  run: (Attempt & { conflict: boolean | "v1" }) | null;
   editing: Plan | null;
   selected: string;
   speed: number;
@@ -109,7 +117,7 @@ function decodeInterruption(stage: Stage): Decoder<Interruption> {
         plan,
         seed,
         step: integerIn(0, replayLimit),
-        conflict: oneOf(true, false),
+        conflict: oneOf<boolean | "v1">(true, false, "v1"),
       }),
     ),
     editing: nullable(tail),
@@ -131,7 +139,7 @@ const decodeSlot = fields({
 export function decodeBook(raw: unknown): Book {
   const book = fields({
     version: oneOf(1),
-    rules: oneOf(rulesVersion),
+    rules: oneOf(1, rulesVersion),
     revision: oneOf(stageRevision),
     sequence: integerIn(0, Number.MAX_SAFE_INTEGER),
     active: integerIn(0, maxSlots - 1),
@@ -144,9 +152,27 @@ export function decodeBook(raw: unknown): Book {
       const id = room.stage.id;
       if ((done.has(id) || slot.paused[id]) && !unlocked(room, done))
         throw Error("区画の進行順が不正です。");
+      // Migrate lazily so opening the facility never replays every slot.
+      const attempt = slot.paused[id]?.run;
+      if (book.rules === 1 && attempt?.conflict) attempt.conflict = "v1";
     }
   }
-  return book;
+  return { ...book, rules: rulesVersion };
+}
+
+// A v1 failure may now be a legal move. Probe it without consuming a step
+// or dropping an old rewind frame. Other mismatched saves still fail closed.
+function isNewlyAllowedMove(run: Run) {
+  const next = advance(run.stage, run.plan, run.state);
+  return (
+    next.ok &&
+    next.state.people.some((after) =>
+      run.state.people.some(
+        (before) =>
+          !before.escaped && before.id !== after.id && same(before, after),
+      ),
+    )
+  );
 }
 
 // Derive position, reservations, logs and the rewind buffer from commands.
@@ -161,7 +187,8 @@ export function resume(room: Room, raw: Interruption) {
       if (run.state.step !== step || run.state.cleared)
         throw Error("中断位置を再現できません。");
     }
-    if (attempt.conflict) {
+    const resolved = attempt.conflict === "v1" && isNewlyAllowedMove(run);
+    if (attempt.conflict && !resolved) {
       stepRun(run);
       if (!run.conflict) throw Error("停止理由を再現できません。");
     }
