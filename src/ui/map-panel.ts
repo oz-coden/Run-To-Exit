@@ -16,12 +16,12 @@ function nextAction(
 	id: string,
 	slot: number,
 ) {
+	if (run?.state.people[slot].escaped) return "脱出済み";
 	if (!run || editing) {
 		const next = (editing ?? draft)[id][0];
 		return next ? commandText(next) : "命令なし";
 	}
 	const p = run.state.people[slot];
-	if (p.escaped) return "脱出済み";
 	const command = run.plan[id]?.[p.pc];
 	if (!command) return "命令なし";
 	if (command.kind === "move")
@@ -200,9 +200,16 @@ export function createMapPanel(playback: Playback, openEditor: () => void) {
 					`${i ? "▲" : "●"} ${id}   ${nextAction(draft, run, editing, id, i)}`,
 				);
 		}
-		runNote.setText(
-			`世界 Step ${state.step}。${locked ? "編集中は時間が止まります。" : changed ? "次回用の下書きは再実行で反映。" : run ? "「ここから編集」で次の行動を変更できます。" : "人物を選び、命令を追加しよう。"}`,
-		);
+		const guidance = locked
+			? "編集中は時間が止まります。"
+			: changed
+				? "次回用の下書きは再実行で反映。"
+				: state.cleared
+					? "「1つ戻す」で脱出前に戻ると、続きを編集できます。"
+					: run
+						? "「ここから編集」で次の行動を変更できます。"
+						: "人物を選び、命令を追加しよう。";
+		runNote.setText(`世界 Step ${state.step}。${guidance}`);
 		outcome.setText(
 			c
 				? `Step ${c.step}：${c.kind}  ·  ${c.actors.join("・")}\n${c.message}\n最後に確定した Step ${state.step}\n${c.commands.map((c) => `${c.actor} 命令${c.index + 1}：${c.command ? commandText(c.command) : "命令なし"}`).join(" / ")}`

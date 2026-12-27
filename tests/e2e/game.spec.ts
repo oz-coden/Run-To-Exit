@@ -195,6 +195,28 @@ test("builds a plan through Canvas/native input and clears the original stage", 
 		.toContain("Step 2 から開放");
 	expect(errors).toEqual([]);
 });
+
+test("guides a cleared run back to editing and identifies the person already out", async ({
+	page,
+}) => {
+	await open(page);
+	await hint(page);
+	await tab(page, "マップ");
+	for (let step = 0; step < 9; step++) await activate(page, "1 ステップ →");
+	expect(await text(page, "status")).toBe("全員脱出！");
+	expect.soft(await text(page, "runNote")).toContain("1つ戻す");
+	expect.soft(await text(page, "runNote")).not.toContain("ここから編集");
+
+	await activate(page, "1つ戻す");
+	expect(await text(page, "runNote")).toContain("ここから編集");
+	await activate(page, "ここから編集");
+	expect(await text(page, "draftBadge")).toMatch(/^B\s+\//);
+	await tab(page, "マップ");
+	await expect(
+		page.locator(".s-canvas-label").filter({ hasText: /^● A\s+脱出済み$/ }),
+	).toHaveCount(1);
+});
+
 test("paints after editor-map-log cache target reuse", async ({ page }, info) => {
 	// Software GPU readback has a separate budget from the interaction suite.
 	test.setTimeout(180000);
