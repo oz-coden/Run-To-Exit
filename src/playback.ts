@@ -1,3 +1,4 @@
+import { futurePlan, replayTo, reviseRun } from "./timeline";
 import { StepClock } from "@simpludify/simulation";
 import {
 	initialWorld,
@@ -10,13 +11,37 @@ import {
 	type World,
 } from "./model";
 
-export type PlaybackChange = "reset" | "rewind" | "controls" | "step" | "limit";
+export type PlaybackChange =
+	| "reset"
+	| "rewind"
+	| "controls"
+	| "editing"
+	| "revised"
+	| "step"
+	| "limit";
 
 /** Own the live clock and the selected attempt independently of Canvas. */
 export class Playback {
 	private readonly clock = new StepClock({ interval: 0.65, paused: true });
 	private readonly initial: World;
 	private current: Run | null = null;
+	private revision: Plan | undefined;
+	get editing() {
+		return this.revision;
+	}
+	beginEdit() {
+		if (!this.current || this.world.cleared || this.editing) return;
+		this.pause();
+		this.clock.reset();
+		this.revision = futurePlan(this.current);
+		this.notify("editing");
+	}
+	finishEdit(apply: boolean) {
+		if (!this.current || !this.revision) return;
+		if (apply) this.current = reviseRun(this.current, this.revision);
+		this.revision = undefined;
+		this.notify(apply ? "revised" : "editing");
+	}
 	constructor(
 		private readonly stage: Stage,
 		private readonly draft: () => { plan: Plan; seed: number },
@@ -50,11 +75,13 @@ export class Playback {
 		return this.current;
 	}
 	restart() {
+		if (this.editing) return;
 		this.start();
 		this.clock.paused = false;
 		this.notify("reset");
 	}
 	toggle() {
+		if (this.editing) return;
 		if (!this.current) return this.restart();
 		if (this.current.conflict || this.world.cleared) return;
 		this.clock.paused = !this.clock.paused;
@@ -62,10 +89,27 @@ export class Playback {
 		this.notify("controls");
 	}
 	step() {
+		if (this.editing) return;
 		this.clock.step(() => this.tick(false));
 	}
 	rewind() {
-		if (!this.current || !rewindRun(this.current)) return;
+		if (!this.current || this.editing) return;
+		this.seek(this.world.step - Number(!this.current.conflict));
+	}
+	seek(target: number) {
+		const run = this.current;
+		if (
+			!run ||
+			this.editing ||
+			!Number.isSafeInteger(target) ||
+			target < 0 ||
+			target > run.state.step ||
+			(target === run.state.step && !run.conflict)
+		)
+			return;
+		if (run.conflict) rewindRun(run);
+		while (run.state.step > target && run.history.canUndo) rewindRun(run);
+		if (run.state.step > target) this.current = replayTo(run, target);
 		this.pause();
 		this.clock.reset();
 		this.notify("rewind");

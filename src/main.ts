@@ -12,7 +12,7 @@ export const game = new Game({
 	parent: surface,
 	resolution: { width: 640, height: 448 },
 	maxDelta: 0.25,
-	tokens: { background: "#101f2a" },
+	tokens: { background: "#0c1920" },
 });
 game.logger.subscribe((entry) => {
 	if (entry.level === "error") {

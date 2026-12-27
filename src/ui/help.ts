@@ -1,40 +1,58 @@
 import { CanvasScroll } from "@simpludify/web";
 import { solution, collisionExample } from "../stage";
 import type { Plan } from "../model";
-import { colors, heading, label, button } from "./widgets";
-export function createHelp(load: (plan: Plan) => void) {
-	return CanvasScroll(
+import { colors, heading, label, button, choose } from "./widgets";
+import type { createEffects } from "../audio/effects";
+
+export function createHelp(
+	load: (plan: Plan) => void,
+	sound: ReturnType<typeof createEffects>,
+) {
+	const volume = choose(
+		"効果音の音量",
+		[
+			["0", "消音"],
+			["0.3", "小"],
+			["0.65", "標準"],
+			["1", "大"],
+		],
+		String(sound.level),
+	);
+	volume.onChange(() => (sound.level = Number(volume.value)));
+	const example = button("攻略例をセット", () => load(solution));
+	const conflict = button("衝突例をセット", () => load(collisionExample));
+	const help = CanvasScroll(
 		[
 			heading("はじめての脱出計画"),
-			label("1. A・Bそれぞれに命令を追加。近くのスイッチを操作してみよう。"),
 			label(
-				"2. 再生か1ステップで、全員が同時に行動。スイッチの効果は翌ステップから。",
+				"● A と ▲ B を緑の出口に導こう。2人は同じステップに動きます。操作の速さは関係ありません。",
+			),
+			label("効果音"),
+			volume,
+			heading("01   命令を組む", 2, { fontSize: 16, color: colors.mint }),
+			label(
+				"人物を選び、矢印で1歩ずつ追加。タイムラインの行動を押すと変更・削除や待機の挿入ができます。「自」は自動移動、「条」は条件待機。長さが未確定の区間より先は下の命令リストで確認できます。",
 			),
 			label(
-				"3. ゲートが開いている間に、2人を出口へ。同じマスへの進入・追従・位置交換はConflict。待機でタイミングを調整しよう。",
+				"詳細な命令で移動距離や待機条件を指定できます。盤面のマスを選ぶと目的地や設備の入力を補助します。左上は (0,0)。矢印キーでカーソルを移動し、Enter または Space で人物を選べます。",
+			),
+			heading("02   設備を試す", 2, { fontSize: 16, color: colors.mint }),
+			label(
+				"設備は同じマスまたは上下左右の隣から操作します。効果は早くても次のステップ。ゲートが閉じていると、自動移動の経路も通りません。条件待機は解除にも1ステップ使います。",
+			),
+			heading("03   時間を戻す", 2, { fontSize: 16, color: colors.mint }),
+			label(
+				"同時進入・追従・位置交換は Conflict。2人とも最後に確定した位置で止まります。「1つ戻す」で失敗を取り消すか、「ここから編集」で続きだけを直せます。一時停止中は戻り先の番号も指定できます。",
 			),
 			label(
-				"操作範囲は同じマスか上下左右の隣。条件待機の解除にも1ステップ使います。座標は左上が(0,0)。",
+				"通常の命令欄は初めからの再実行用です。下書きはこのブラウザに1件保存できます。",
 			),
-			label(
-				"マップ：Aは(2,3)、Bは(2,5)。S1は(2,2)、S2は(2,6)、扉は(5,3)、出口は(8,3)。中央の壁は扉だけ通れます。",
-			),
-			label(
-				"キーボード：Tabで操作を選び、Enter・Spaceで実行。入力欄と選択欄の矢印キーは入力専用。マップにフォーカスしたときだけ矢印でマスを選択。",
-			),
-			label(
-				"スマホ：上のタブでマップ・命令・ログを切り替え。長い命令やログは指でスクロール。命令の↑↓で並べ替え、×で削除。",
-			),
-			label(
-				"命令タブの下部で下書きを1件保存・復元できます。編集中の変更は次回の再実行から反映。「1つ戻す」で衝突の取り消しや最大200ステップの巻き戻しができます。",
-			),
-			label(
-				"ヒント：Aは先に中央通路を進み、Bは右へ2マス、上へ2マス進んで追いかけると混雑を避けられます。",
-			),
-			button("攻略例をセット", () => load(solution)),
-			button("衝突例をセット", () => load(collisionExample)),
-			label("攻略例・衝突例は編集中の命令を置き換えます。"),
+			heading("練習用の計画", 2, { fontSize: 16, color: colors.mint }),
+			label("次のボタンは下書きを置き換えます。攻略例には解答が含まれます。"),
+			conflict,
+			example,
 		],
-		{ grow: 1, minWidth: 0, padding: 12, gap: 16, background: colors.surface },
+		{ grow: 1, minHeight: 0, padding: 16, gap: 12, background: colors.surface },
 	);
+	return { help, volume, examples: [example, conflict] };
 }

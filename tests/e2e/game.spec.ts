@@ -39,6 +39,9 @@ async function open(page: Page) {
 	await page.clock.install({ time: new Date(0) });
 	await page.clock.pauseAt(new Date(1000));
 	await page.goto("./");
+	await bindScreen(page);
+}
+async function bindScreen(page: Page) {
 	await page.evaluate(async () => {
 		const manifest = await (
 			await fetch(new URL(".vite/manifest.json", document.baseURI))
@@ -424,13 +427,7 @@ test("production subpath, registry inventory and 320/390 layouts stay healthy", 
 	page.on("pageerror", (e) => errors.push(e.message));
 	await open(page);
 	await page.reload();
-	await page.evaluate(async () => {
-		const manifest = await (await fetch(".vite/manifest.json")).json();
-		window.puzzle = await import(
-			new URL(manifest["src/main.ts"].file, document.baseURI).href
-		);
-	});
-	await page.clock.runFor(32);
+	await bindScreen(page);
 	const inventory = await (await request.get("dependencies.json")).json();
 	const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8")) as {
 		packages: Record<string, { version: string; integrity: string }>;
@@ -609,4 +606,112 @@ test("saved drafts, invalid loads and rewind leave execution isolated", async ({
 	expect(await text(page, "status")).toBe("一時停止");
 	await activate(page, "1 ステップ →");
 	expect(await text(page, "gate")).toContain("開放");
+});
+
+test("repairs a simultaneous collision without losing a separate restart draft", async ({
+	page,
+}) => {
+	await open(page);
+	await hint(page, true);
+	await transport(page, "1 ステップ →");
+	await add(page, "ステップ数で待機", { 待機するステップ数: "3" });
+	await transport(page, "ここから編集");
+	expect(await text(page, "draftBadge")).toContain("1命令");
+	await activate(page, "↓");
+	await activate(page, "→");
+	await activate(page, "取り消す");
+	expect(await text(page, "status")).toContain("Conflict");
+	await activate(page, "ここから編集");
+	await activate(page, "↓");
+	await activate(page, "→");
+	await activate(page, "変更を反映");
+	expect(await text(page, "status")).toBe("一時停止");
+	expect(await text(page, "draftBadge")).toContain("2命令");
+	expect(await text(page, "positions")).toBe("A (2, 3) · B (2, 5)");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "positions")).toBe("A (3, 3) · B (2, 4)");
+});
+
+test("seeks to a chosen step and revises only the remaining motion across rotation", async ({
+	page,
+}) => {
+	await open(page);
+	await add(page, "方向へ移動", { 方向: "→ 右", マス数: "2" });
+	await transport(page, "1 ステップ →");
+	await activate(page, "1 ステップ →");
+	await focusText(page, "戻り先のステップ");
+	const target = page.getByRole("textbox", {
+		name: "戻り先のステップ",
+		exact: true,
+	});
+	await target.fill("3");
+	await activate(page, "まで戻す");
+	expect(await text(page, "now")).toBe("Step 2");
+	await focusText(page, "戻り先のステップ");
+	await target.fill("1");
+	await activate(page, "まで戻す");
+	expect(await text(page, "now")).toBe("Step 1");
+	expect(await text(page, "positions")).toContain("A (3, 3)");
+	await activate(page, "ここから編集");
+	await page.setViewportSize({ width: 844, height: 390 });
+	await waitForSurface(page, 844, 390);
+	expect(
+		await page.evaluate(() => {
+			const { game, screen: s } = window.puzzle;
+			return (
+				s.mapPanel.visible &&
+				s.editor.visible &&
+				game.viewport.width > 200 &&
+				s.region.bounds.x + s.region.bounds.width <= s.editor.bounds.x
+			);
+		}),
+	).toBe(true);
+	await activate(page, "→");
+	await activate(page, "↑");
+	await activate(page, "変更を反映");
+	expect(await text(page, "now")).toBe("Step 1");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "positions")).toContain("A (3, 2)");
+	await activate(page, "1つ戻す");
+	await activate(page, "1つ戻す");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "positions")).toContain("A (3, 3)");
+});
+
+test("synthesizes a cue through Web Audio and remembers mute across reloads", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			if (this.buffer?.duration)
+				document.documentElement.dataset.cue = String(this.buffer.duration);
+			return start.apply(this, args);
+		};
+	});
+	await open(page);
+	await tab(page, "命令");
+	await activate(page, "待機");
+	await expect
+		.poll(() =>
+			page.evaluate(() => Number(document.documentElement.dataset.cue)),
+		)
+		.toBeGreaterThan(0);
+	await tab(page, "遊び方");
+	await select(page, "効果音の音量", "消音");
+	expect(
+		await page.evaluate(() => window.puzzle.game.audio.group("effects").volume),
+	).toBe(0);
+	await page.reload();
+	await bindScreen(page);
+	await tab(page, "遊び方");
+	await expect(
+		page.getByRole("combobox", { name: "効果音の音量" }),
+	).toHaveValue("0");
+	await tab(page, "命令");
+	await activate(page, "待機");
+	expect(await text(page, "draftBadge")).toContain("1命令");
+	expect(
+		await page.evaluate(() => document.documentElement.dataset.cue),
+	).toBeUndefined();
 });

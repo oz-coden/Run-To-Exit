@@ -81,8 +81,8 @@ export class Board {
 			const position = actor.add(new Transform());
 			const visual = actor.add(
 				new Renderable({
-					width: 42,
-					height: 42,
+					width: 46,
+					height: 46,
 					source: peopleSheet.get(i),
 					zIndex: 4,
 				}),
@@ -218,7 +218,7 @@ export class Board {
 				o.visual.width = w;
 				o.visual.height = h;
 				o.visual.visible = true;
-				o.visual.color = i === 0 && selected ? 0xe8f1df : 0xf1bf6c;
+				o.visual.color = i === 0 && selected ? 0x96f8cf : 0xffab8d;
 			});
 		});
 	}

@@ -96,7 +96,7 @@ export function updateDoors(
     if (open !== door.open)
       log(
         "door",
-        `${config.name} は Step ${nextStep} から${open ? `開放（Step ${until} まで）` : "閉鎖"}`,
+        `${config.name} は Step ${nextStep} から${open ? "開放" : "閉鎖"}`,
         [],
         [config],
         undefined,

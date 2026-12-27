@@ -1,3 +1,7 @@
+import { createTimeline } from "./timeline";
+import { sameProgram } from "../timeline";
+import type { Playback, PlaybackChange } from "../playback";
+import { sameCommand } from "../model/commands";
 import {
 	CanvasColumn,
 	CanvasRow,
@@ -16,13 +20,18 @@ import {
 import { button, colors, label, heading } from "./widgets";
 import { createCommandForm } from "./command-form";
 
-type Mark = { actor: string; index: number };
+import { createExecutionPlan, type Mark } from "./execution-plan";
 export function createEditor(options: {
 	focus(node: CanvasNode): void;
 	select(id: string): void;
 	onEdit(): void;
+	playback: Playback;
+	onChange(): void;
+	onReturn(): void;
 }) {
 	let draft = emptyPlan(stage);
+	let backup: Plan | undefined;
+	const { playback } = options;
 	let selected = stage.people[0].id;
 	let run: Run | null = null;
 	const saves = draftCodec(stage);
@@ -30,10 +39,62 @@ export function createEditor(options: {
 	let planChanged = false;
 	let highlighted: Mark | null = null;
 	const draftBadge = label("編集中");
+	const title = heading("行動計画");
+	const writable = (id: string) =>
+		!backup || !run?.state.people.find((p) => p.id === id)?.escaped;
+	const editNotice = label(
+		{ text: "", role: "status" },
+		{ color: colors.mint },
+	);
+	const editError = label({ text: "", role: "alert" }, { color: 0xffb2a6 });
+	const commitFuture = button("変更を反映", () => finish(true), {
+		background: colors.mint,
+		color: colors.ink,
+		grow: 1,
+	});
+	const cancelFuture = button("取り消す", () => finish(false), { grow: 1 });
+	const editBar = CanvasColumn(
+		[
+			editNotice,
+			CanvasRow([commitFuture, cancelFuture], { gap: 6, shrink: 0 }),
+			editError,
+		],
+		{ gap: 6, shrink: 0 },
+	);
+	editBar.visible = false;
+	const timeline = createTimeline({
+		program: () => draft,
+		actor: () => selected,
+		select: options.select,
+		writable,
+		choice(step) {
+			add.setText(
+				step === null ? "＋ 命令を追加" : `Step ${step} をこの命令に変更`,
+			);
+		},
+		update(items) {
+			if (items.length > commandLimit)
+				throw new Error("1人につき50命令まで追加できます。");
+			draft[selected] = items;
+			draftEdited();
+		},
+	});
+	function finish(apply: boolean) {
+		try {
+			playback.finishEdit(apply);
+			options.onReturn();
+		} catch (e) {
+			editError.visible = true;
+			editError.setText((e as Error).message);
+			editor.scrollTo(0, 0);
+		}
+	}
 
 	const form = createCommandForm(
 		() => selected,
 		(command) => {
+			if (!writable(selected)) throw new Error("脱出済みの人物です。");
+			if (timeline.replace(command)) return;
 			if (draft[selected].length >= commandLimit)
 				throw new Error("1人につき50命令まで追加できます。");
 			draft[selected].push(command);
@@ -43,17 +104,8 @@ export function createEditor(options: {
 	);
 	const { target, kind, error, add } = form.nodes;
 	const commands = CanvasColumn([], { gap: 6, shrink: 0 });
-	const snapshot = CanvasColumn([], { gap: 6, shrink: 0 });
-	let snapshotOpen = false;
-	const snapshotToggle = button("現在実行中の計画を表示", () => {
-		snapshotOpen = !snapshotOpen;
-		snapshot.visible = snapshotOpen;
-		snapshotToggle.setText(
-			snapshotOpen ? "現在実行中の計画を隠す" : "現在実行中の計画を表示",
-		);
-		renderSnapshot();
-	});
-	snapshot.visible = false;
+	const execution = createExecutionPlan(() => ({ run, highlighted }));
+	const { snapshot, snapshotToggle } = execution;
 	const peopleButtons = stage.people.map((p) =>
 		button(`${p.id} ${p.name}`, () => options.select(p.id), { grow: 1 }),
 	);
@@ -78,48 +130,92 @@ export function createEditor(options: {
 			saveStatus.setText("読み込めませんでした。下書きはそのままです。");
 		}
 	});
+	const storage = CanvasRow([save, restore], { gap: 6, wrap: true, shrink: 0 });
+	const input = CanvasColumn(
+		[label("詳細な命令"), kind, ...form.fields.values(), error, add],
+		{ gap: 6, shrink: 0 },
+	);
+	const copy = button("実行計画を下書きにコピー", () => {
+		if (run) load(run.plan, run.seed);
+	});
+	copy.visible = false;
 	const editor = CanvasScroll(
 		[
-			heading("行動を計画する"),
+			title,
+			editBar,
 			draftBadge,
 			CanvasRow(peopleButtons, { gap: 8, shrink: 0 }),
+			timeline.panel,
 			target,
+			input,
+			heading("命令リスト", 2, { fontSize: 16 }),
 			commands,
-			label("追加する命令"),
-			kind,
-			...form.fields.values(),
-			error,
-			add,
+			copy,
 			snapshotToggle,
 			snapshot,
-			CanvasRow([save, restore], { gap: 6, wrap: true, shrink: 0 }),
+			storage,
 			saveStatus,
 		],
 		{ grow: 1, minWidth: 0, padding: 12, gap: 10, background: colors.surface },
 	);
 
-	function draftEdited(append = false) {
+	function compareDraft() {
 		planChanged =
 			!!run &&
-			(seed !== run.seed ||
-				stage.people.some(({ id }) => {
-					const fixed = run?.plan[id];
-					return (
-						!fixed ||
-						fixed.length !== draft[id].length ||
-						fixed.some((command, i) => !sameCommand(command, draft[id][i]))
-					);
-				}));
+			(run.seed !== seed ||
+				stage.people.some(({ id }) => !sameProgram(run!.plan[id], draft[id])));
+	}
+	function draftEdited(append = false) {
+		if (!backup) compareDraft();
+		editError.visible = false;
 		highlighted = null;
 		rebuildRows(append);
+		options.onChange();
 		options.onEdit();
 	}
 	const load = (plan: Plan, nextSeed = 0) => {
+		if (backup) return;
 		seed = nextSeed;
 		draft = structuredClone(plan);
 		draftEdited();
+		timeline.reset(0, true);
 	};
-	// Keep row identity across simulation updates; rebuild only after an actual draft edit.
+	// Only the remaining program is exposed while an edit is pending.
+	// Never overwrite a separately edited restart draft.
+	function sync(change: PlaybackChange) {
+		const { editing, run: current } = playback;
+		const fresh = run !== current;
+		run = current;
+		if (editing && !backup) {
+			backup = draft;
+			draft = editing;
+			if (!writable(selected))
+				options.select(run!.state.people.find((p) => !p.escaped)!.id);
+			editNotice.setText(
+				`Step ${playback.world.step} まで確定。次の行動から編集します。${planChanged ? "別の下書きは保持します。" : ""}`,
+			);
+		} else if (!editing && backup) {
+			draft =
+				change === "revised" && !planChanged
+					? structuredClone(current!.plan)
+					: backup;
+			backup = undefined;
+		} else {
+			if (fresh) compareDraft();
+			return;
+		}
+		editError.visible = false;
+		editError.setText("");
+		editBar.visible = !!backup;
+		storage.visible = saveStatus.visible = !backup;
+		title.setText(backup ? "続きの編集" : "行動計画");
+		if (!backup) compareDraft();
+		highlighted = null;
+		rebuildRows();
+		timeline.reset(backup ? playback.world.step : 0, true);
+		editor.scrollTo(0, 0);
+	}
+	// Keep row identity across simulation updates.
 	let commandRows: {
 		row: CanvasNode;
 		actions: CanvasNode[];
@@ -128,6 +224,8 @@ export function createEditor(options: {
 
 	let painted: CanvasNode[] = [];
 	function rebuildRows(append = false) {
+		input.visible = writable(selected);
+		timeline.reset(backup ? playback.world.step : 0);
 		if (append && commandRows.length)
 			commandRows[commandRows.length - 1].actions[1].enabled = true;
 		else {
@@ -186,12 +284,15 @@ export function createEditor(options: {
 		);
 		if (!commandRows.length)
 			commands.add(
-				label("ここから脱出計画がはじまる。下のメニューから命令を追加しよう。"),
+				label("まだ命令がありません。矢印か詳細な命令から追加できます。"),
 			);
 		peopleButtons.forEach((node, i) =>
 			node.setStyle({
 				background:
-					stage.people[i].id === selected ? colors.accent : colors.raised,
+					stage.people[i].id === selected
+						? stage.people[i].color
+						: colors.raised,
+				color: stage.people[i].id === selected ? colors.ink : colors.text,
 			}),
 		);
 	}
@@ -212,61 +313,24 @@ export function createEditor(options: {
 				painted.push(row.row);
 			}
 		}
+		if (backup) return;
 		paint(run?.state.people.find((p) => p.id === selected)?.pc, 0x345f63);
 		if (highlighted?.actor === selected) paint(highlighted.index, 0x685237);
 	}
-	let snapshotPlan: Plan | undefined;
-	let snapshotRendered = false;
-
-	const snapshotRows = new Map<string, CanvasNode[]>();
-	let marked: CanvasNode[] = [];
-	function renderSnapshot(): void {
-		if (!snapshotOpen) return;
-		if (!snapshotRendered || snapshotPlan !== run?.plan) {
-			snapshotRendered = true;
-			snapshot.clear();
-			snapshotRows.clear();
-			marked = [];
-			snapshotPlan = run?.plan;
-			if (!run) snapshot.add(label("再生開始時に計画を固定します。"));
-			else
-				for (const person of stage.people) {
-					const rows: CanvasNode[] = [];
-					snapshotRows.set(person.id, rows);
-					snapshot.add(label(`${person.id} ${person.name}`));
-					for (const [index, c] of run.plan[person.id].entries()) {
-						const node = label(`${index + 1}. ${commandText(c)}`);
-						snapshot.add(node);
-						rows.push(node);
-					}
-				}
-		}
-
-		for (const node of marked) node.setStyle({ color: colors.muted });
-		marked = [];
-		function mark(actor: string, index: number, color: number) {
-			const node = snapshotRows.get(actor)?.[index];
-			if (node) {
-				node.setStyle({ color });
-				marked.push(node);
-			}
-		}
-		if (run) for (const p of run.state.people) mark(p.id, p.pc, 0x95e2c2);
-		if (highlighted) mark(highlighted.actor, highlighted.index, 0xffd28c);
-	}
-	function render(current: Run | null) {
-		if (run !== current) {
-			run = current;
-			planChanged = false;
-			highlighted = null;
-		}
-		const changed = planChanged;
+	function render() {
+		const scope = backup
+			? "未実行の行動"
+			: planChanged
+				? "次回用の変更あり"
+				: run
+					? "再実行用の下書き"
+					: "編集中";
 		draftBadge.setText(
-			`${selected} の次回実行する計画 / ${draft[selected].length}命令 / ${changed ? "次回用の変更あり" : "編集中"}`,
+			`${selected}  /  ${draft[selected].length}命令  ·  ${scope}`,
 		);
-
+		copy.visible = planChanged && !backup;
 		renderCommands();
-		renderSnapshot();
+		execution.render();
 	}
 	rebuildRows();
 	return {
@@ -275,6 +339,11 @@ export function createEditor(options: {
 			commands,
 			snapshot,
 			draftBadge,
+			timeline: timeline.panel,
+			quick: timeline.actions,
+			commitFuture,
+			cancelFuture,
+			editError,
 			peopleButtons,
 			save,
 			restore,
@@ -287,7 +356,8 @@ export function createEditor(options: {
 		get selected() {
 			return selected;
 		},
-		draft: () => ({ plan: draft, seed }),
+		draft: () => ({ plan: backup ?? draft, seed }),
+		sync,
 		load,
 		render,
 		pick: form.pick,
@@ -303,40 +373,7 @@ export function createEditor(options: {
 		},
 		highlight(mark: Mark | null) {
 			highlighted = mark;
-			snapshotOpen = true;
-			snapshot.visible = true;
-			snapshotToggle.setText("現在実行中の計画を隠す");
+			execution.reveal();
 		},
 	};
-}
-
-// Compare the typed fields independently of JSON property order.
-function sameCommand(a: Command, b: Command): boolean {
-	switch (a.kind) {
-		case "go":
-			return b.kind === "go" && a.x === b.x && a.y === b.y;
-		case "move":
-			return (
-				b.kind === "move" && a.direction === b.direction && a.count === b.count
-			);
-		case "wait":
-			return b.kind === "wait" && a.steps === b.steps;
-		case "interact":
-			return b.kind === "interact" && a.target === b.target;
-		case "until": {
-			if (b.kind !== "until") return false;
-			const x = a.condition,
-				y = b.condition;
-			switch (x.kind) {
-				case "at":
-					return (
-						y.kind === "at" && x.actor === y.actor && x.x === y.x && x.y === y.y
-					);
-				case "escaped":
-					return y.kind === "escaped" && x.actor === y.actor;
-				case "door":
-					return y.kind === "door" && x.door === y.door && x.open === y.open;
-			}
-		}
-	}
 }
