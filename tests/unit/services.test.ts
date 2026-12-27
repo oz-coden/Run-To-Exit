@@ -162,3 +162,59 @@ it("binds each seat to one link, resynchronizes, and freezes a single approved p
   room.dispose();
   expect(b.client.closed && a2.client.closed).toBe(true);
 });
+
+it("closes every seat before reporting a failing close listener", () => {
+  const room = planningRoom(stage, "trial");
+  const [a, serverA] = localPair<string>((s) => s);
+  const [b, serverB] = localPair<string>((s) => s);
+  room.connect("A", serverA);
+  room.connect("B", serverB);
+  const failure = new Error("close A");
+  a.onClose(() => {
+    throw failure;
+  });
+  expect(() => room.dispose()).toThrow(failure);
+  expect(a.closed && b.closed).toBe(true);
+  expect(() => room.dispose()).not.toThrow();
+});
+
+it("reports all close failures after disposing both seats", () => {
+  const room = planningRoom(stage, "trial");
+  const errors = [new Error("close A"), new Error("close B")];
+  for (const [i, actor] of ["A", "B"].entries()) {
+    const [client, server] = localPair<string>((s) => s);
+    room.connect(actor, server);
+    client.onClose(() => {
+      throw errors[i];
+    });
+  }
+  expect(() => room.dispose()).toThrow(expect.objectContaining({ errors }));
+  expect(() => room.dispose()).not.toThrow();
+});
+
+it("delivers an accepted revision even if the sender fails during disconnect", () => {
+  const room = planningRoom(stage, "trial");
+  const [a, serverA] = localPair<string>((s) => s);
+  const [b, serverB] = localPair<string>((s) => s);
+  room.connect("A", serverA);
+  room.connect("B", serverB);
+  let snapshot;
+  b.subscribe((text) => {
+    snapshot = JSON.parse(text);
+  });
+  a.subscribe(() => {
+    throw new Error("delivery failed");
+  });
+  a.onClose(() => {
+    throw new Error("close A");
+  });
+  const message = JSON.stringify({
+    attempt: "trial",
+    kind: "ready",
+    request: 1,
+    revision: 2,
+  });
+  expect(() => a.send(message)).toThrow("close A");
+  expect(snapshot).toMatchObject({ revision: 3, state: { ready: ["A"] } });
+  room.dispose();
+});
