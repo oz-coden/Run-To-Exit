@@ -5,5 +5,6 @@ export function layoutFor(width: number, height: number) {
   if (width >= 470 && width > height && height < 660)
     return width >= 700 ? "landscapeEditor" : "landscape";
   if (height < 460) return "short";
+  if (width < 850 && height < 720) return "portraitShort";
   return width < 850 ? "compact" : "wide";
 }

@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="336" height="48" viewBox="0 0 336 48">
   <defs>
     <g id="floor">
-      <path fill="#152930" d="M0 0h48v48H0z"/>
-      <rect x=".7" y=".7" width="46.6" height="46.6" rx="2" fill="#2c4750"/>
-      <path d="M2 7V2h5m34 44h5v-5" stroke="#43606a" fill="none"/>
-      <circle cx="24" cy="24" r="1.6" fill="#45636d"/>
+      <path fill="#132936" d="M0 0h48v48H0z"/>
+      <rect x=".7" y=".7" width="46.6" height="46.6" rx="2" fill="#32515f"/>
+      <path d="M2 7V2h5m34 44h5v-5" stroke="#678694" fill="none"/>
+      <circle cx="24" cy="24" r="1.6" fill="#789aa3"/>
     </g>
     <g id="switch">
       <use xlink:href="#floor"/>
@@ -17,13 +17,7 @@
     </pattern>
   </defs>
   <use xlink:href="#floor"/>
-  <g transform="translate(48)">
-    <rect width="48" height="48" fill="#102329"/>
-    <rect x="1" y="1" width="46" height="46" rx="3" fill="#48616b"/>
-    <path d="M2 39V4l2-2h40l2 2v35z" fill="#759098"/>
-    <path d="M4 4h40" stroke="#91aab0" stroke-width="2"/>
-    <path d="M9 10h3m24 21h3" stroke="#526e78" stroke-width="3" stroke-linecap="round"/>
-  </g>
+  <!-- Unwalkable cells expose the structural layer beneath the tilemap. -->
   <g transform="translate(96)">
     <use xlink:href="#switch"/>
     <path d="M25 17l5-4v13m-5 0h10" fill="none" stroke="#102934" stroke-width="3"/>
