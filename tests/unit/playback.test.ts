@@ -164,3 +164,31 @@ it("blocks editing an escaped person only in the remaining plan", () => {
   expect(playback.draft.plan.A).toEqual([]);
   expect(playback.run?.plan.A).toEqual(solution.A);
 });
+
+it("allows shortening a long automatic route before enforcing the final plan limit", () => {
+  const maze = {
+    ...stage,
+    rows: ["...##", "##.##", "##..#", "###.."],
+    people: [{ ...stage.people[0], x: 0, y: 0 }],
+    switches: [],
+    doors: [],
+    exits: [],
+  };
+  const plan = emptyPlan(maze);
+  plan.A = [
+    { kind: "go", x: 4, y: 3 },
+    ...Array(49).fill({ kind: "wait", steps: 1 }),
+  ];
+  const playback = new Playback(maze, { plan, seed: 0 }, vi.fn());
+  playback.step();
+  playback.beginEdit();
+  const tail = playback.editablePlan.A;
+  expect(tail.length).toBeGreaterThan(51);
+  expect(() => playback.setCommands("A", [...tail, tail[0]])).toThrow("50");
+  playback.setCommands("A", tail.slice(0, -1));
+  expect(() => playback.finishEdit(true)).toThrow("50");
+  playback.setCommands("A", tail.slice(0, 49));
+  playback.finishEdit(true);
+  expect(playback.run?.plan.A).toHaveLength(50);
+  expect(playback.world.step).toBe(1);
+});

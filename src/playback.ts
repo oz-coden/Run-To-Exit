@@ -55,7 +55,12 @@ export class Playback {
 	}
 	setCommands(id: string, items: Command[]) {
 		if (!this.canEdit(id)) throw new Error("この人物は編集できません。");
-		if (items.length > commandLimit)
+		// A route expanded into individual turns can temporarily exceed the
+		// limit. Keep deletion and reordering available until it fits again.
+		if (
+			items.length > commandLimit &&
+			(!this.revision || items.length > this.revision[id].length)
+		)
 			throw new Error(`1人につき${commandLimit}命令まで追加できます。`);
 		this.editablePlan[id] = items;
 	}
