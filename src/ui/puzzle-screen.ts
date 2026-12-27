@@ -1,11 +1,13 @@
 import {
 	CanvasColumn,
+	CanvasPanel,
 	CanvasRow,
 	fullscreenControl,
 	observeLayout,
 	type Game,
 	type SceneContext,
 } from "@simpludify/web";
+import { createEffects, playbackCue } from "../audio/effects";
 import { Playback, type PlaybackChange } from "../playback";
 import { layoutFor } from "../display";
 import { Board } from "../board";
@@ -24,20 +26,25 @@ export function createScreen(
 ) {
 	let tab = "map",
 		layout: ReturnType<typeof layoutFor> = "wide";
+	const effects = createEffects(game, context);
+	const playback: Playback = new Playback(stage, () => editing.draft(), update);
 	const editing = createEditor({
+		playback,
+		onChange: () => effects.play("add"),
+		onReturn: () => setTab("map"),
 		focus(node) {
 			ui.focus(node);
 		},
 		select,
 		onEdit: render,
 	});
-	const playback = new Playback(stage, editing.draft, update);
-	const map = createMapPanel(playback);
+
+	const map = createMapPanel(playback, () => setTab("editor"));
 	const log = createLogs(focusLog);
-	const help = createHelp(editing.load);
+	const { help, volume, examples } = createHelp(editing.load, effects);
 	const { editor } = editing.nodes;
 	const { logs } = log.nodes;
-	const { stageTitle, hint, controls } = map;
+	const { titleRow, hint } = map;
 	const { mapPanel, region, status, runNote } = map.nodes;
 	const content = CanvasRow([mapPanel, editor, logs, help], {
 		grow: 1,
@@ -58,23 +65,54 @@ export function createScreen(
 	}
 	function responsive(): void {
 		const compact = layout !== "wide";
-		const landscape = layout === "landscape";
+		const beside = layout === "landscapeEditor" && tab === "editor";
+		const landscape = layout === "landscape" || layout === "landscapeEditor";
 		const short = layout === "short";
-		stageTitle.visible = hint.visible = !landscape && !short;
+		const singleLine = !compact || landscape;
+		bar.setStyle({
+			direction: singleLine ? "row" : "column",
+			gap: singleLine ? 12 : 6,
+		});
+		brand.setStyle({
+			width: singleLine ? (landscape ? 144 : 265) : "100%",
+			direction: landscape ? "column" : "row",
+			align: landscape ? "start" : "center",
+			gap: landscape ? 2 : 8,
+		});
+		brandMark.visible = !landscape;
+		nav.setStyle({ grow: singleLine ? 1 : 0, width: singleLine ? 0 : "100%" });
+		titleRow.visible = hint.visible = !landscape && !short;
 		region.setStyle({ minHeight: short ? "45%" : 100 });
 		mapPanel.setStyle({
 			direction: landscape ? "row" : "column",
 			padding: landscape || short ? 0 : 12,
 		});
-		controls.setStyle({
+		map.controls.setStyle({
 			width: landscape ? "46%" : "100%",
+			height: landscape ? "100%" : short ? "50%" : compact ? "48%" : 214,
 			minHeight: short ? "50%" : 0,
+			gap: short || landscape ? 5 : 8,
+			padding: short || landscape ? 2 : 8,
 		});
-		mapPanel.visible = !compact || tab === "map";
+		map.settings.setStyle({
+			direction: compact && !landscape ? "column" : "row",
+			wrap: true,
+		});
+		map.rates.setStyle({
+			width: compact && !landscape ? "100%" : 120,
+			grow: 1,
+		});
+		map.seekRow.setStyle({
+			width: compact && !landscape ? "100%" : 180,
+			grow: 1,
+		});
+		map.controls.visible = !beside;
+		mapPanel.visible = !compact || tab === "map" || beside;
 		editor.visible = tab === "editor" || (!compact && tab === "map");
 		logs.visible = tab === "logs";
 		help.visible = tab === "help";
-		mapPanel.setStyle({ grow: 1.25 });
+		mapPanel.setStyle({ grow: beside ? 1 : 1.35 });
+		editor.setStyle({ maxWidth: compact ? "100%" : 510 });
 		tabs.forEach((node, i) =>
 			node.setStyle({
 				background:
@@ -100,18 +138,27 @@ export function createScreen(
 		{ orientation: "landscape" },
 	);
 	context.onDispose(() => display.dispose());
-	const root = CanvasColumn(
-		[
-			CanvasRow([heading("RUN TO EXIT", 1, { grow: 1 }), status], {
-				gap: 8,
-				wrap: true,
-				shrink: 0,
-			}),
-			CanvasRow([...tabs, fullscreen], { gap: 5, shrink: 0 }),
-			content,
-		],
-		{ height: "100%", padding: 10, gap: 10 },
+	const brandMark = CanvasRow(
+		[colors.mint, 0x3caa8e, 0x236e62].map((background, i) =>
+			CanvasPanel([], { width: 5, height: 22 - i * 5, radius: 2, background }),
+		),
+		{ align: "center", gap: 3, shrink: 0 },
 	);
+	const brand = CanvasRow(
+		[
+			brandMark,
+			heading("RUN TO EXIT", 1, { color: colors.mint, fontSize: 20, grow: 1 }),
+			status,
+		],
+		{ shrink: 0 },
+	);
+	const nav = CanvasRow([...tabs, fullscreen], { gap: 5, shrink: 0 });
+	const bar = CanvasRow([brand, nav], { shrink: 0, align: "center" });
+	const root = CanvasColumn([bar, content], {
+		height: "100%",
+		padding: 10,
+		gap: 10,
+	});
 
 	const ui = context.canvasUI(root);
 	game.bindViewport(ui, region);
@@ -124,8 +171,9 @@ export function createScreen(
 		() => mapPanel.visible && !ui.focusedNode,
 	);
 	function render() {
-		editing.render(playback.run);
-		map.render(editing.changed);
+		editing.render();
+		for (const n of examples) n.enabled = !playback.editing;
+		map.render(editing.changed, editing.draft().plan);
 	}
 	function select(id: string) {
 		editing.select(id);
@@ -164,7 +212,10 @@ export function createScreen(
 	}
 
 	function update(change: PlaybackChange) {
-		if (change !== "controls") {
+		editing.sync(change);
+		if (playback.run)
+			effects.play(playbackCue(change, playback.run, playback.paused));
+		if (change !== "controls" && change !== "editing") {
 			const animated = change === "step" || change === "limit";
 			if (!animated) editing.clearHighlight();
 			board.sync(playback.world, animated, 0.25 / playback.speed);
@@ -172,6 +223,13 @@ export function createScreen(
 			log.render(playback.run, !animated);
 		}
 		render();
+		if (
+			change === "rewind" ||
+			change === "revised" ||
+			playback.run?.conflict ||
+			playback.world.cleared
+		)
+			map.controls.scrollTo(0, 0);
 		if (change === "limit")
 			runNote.setText(
 				`${playback.world.step}ステップで一時停止。「再開」または「1ステップ」で続けられます。`,
@@ -197,6 +255,7 @@ export function createScreen(
 		tabs,
 		fullscreen,
 		help,
+		volume,
 		...map.nodes,
 		...editing.nodes,
 		...log.nodes,

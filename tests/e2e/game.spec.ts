@@ -39,6 +39,9 @@ async function open(page: Page) {
 	await page.clock.install({ time: new Date(0) });
 	await page.clock.pauseAt(new Date(1000));
 	await page.goto("./");
+	await bindScreen(page);
+}
+async function bindScreen(page: Page) {
 	await page.evaluate(async () => {
 		const manifest = await (
 			await fetch(new URL(".vite/manifest.json", document.baseURI))
@@ -62,7 +65,7 @@ async function activate(page: Page, name: string) {
 	const point = await page.evaluate(async (name) => {
 		const { screen, game } = window.puzzle;
 		const find = (node: CanvasNode): CanvasNode | undefined =>
-			node.text === name && node.interactive
+			node.accessibleName === name && node.interactive
 				? node
 				: node.children.map(find).find(Boolean);
 		const node = find(screen.root);
@@ -114,7 +117,7 @@ async function focusText(page: Page, name: string) {
 	await page.evaluate(async (name) => {
 		const { screen: s, game } = window.puzzle;
 		const walk = (n: CanvasNode): CanvasNode | undefined =>
-			n.text === name && n.interactive ? n : n.children.map(walk).find(Boolean);
+			n.accessibleName === name && n.interactive ? n : n.children.map(walk).find(Boolean);
 		const n = walk(s.root);
 		if (!n) throw Error(name);
 		void game.viewport;
@@ -192,6 +195,28 @@ test("builds a plan through Canvas/native input and clears the original stage", 
 		.toContain("Step 2 から開放");
 	expect(errors).toEqual([]);
 });
+
+test("guides a cleared run back to editing and identifies the person already out", async ({
+	page,
+}) => {
+	await open(page);
+	await hint(page);
+	await tab(page, "マップ");
+	for (let step = 0; step < 9; step++) await activate(page, "1 ステップ →");
+	expect(await text(page, "status")).toBe("全員脱出！");
+	expect.soft(await text(page, "runNote")).toContain("1つ戻す");
+	expect.soft(await text(page, "runNote")).not.toContain("ここから編集");
+
+	await activate(page, "1つ戻す");
+	expect(await text(page, "runNote")).toContain("ここから編集");
+	await activate(page, "ここから編集");
+	expect(await text(page, "draftBadge")).toMatch(/^B\s+\//);
+	await tab(page, "マップ");
+	await expect(
+		page.locator(".s-canvas-label").filter({ hasText: /^● A\s+脱出済み$/ }),
+	).toHaveCount(1);
+});
+
 test("paints after editor-map-log cache target reuse", async ({ page }, info) => {
 	// Software GPU readback has a separate budget from the interaction suite.
 	test.setTimeout(180000);
@@ -267,7 +292,7 @@ test("reorders/deletes, validates integers and supports every condition", async 
 	await open(page);
 	await add(page, "ステップ数で待機", { 待機するステップ数: "2" });
 	await add(page, "方向へ移動", { 方向: "→ 右", マス数: "1" });
-	await activate(page, "命令 2 を上へ移動 ↑");
+	await activate(page, "命令 2 を上へ移動");
 	await expect
 		.poll(() =>
 			page.evaluate(
@@ -275,7 +300,7 @@ test("reorders/deletes, validates integers and supports every condition", async 
 			),
 		)
 		.toContain("右へ");
-	await activate(page, "命令 1 を削除 ×");
+	await activate(page, "命令 1 を削除");
 	for (const condition of [
 		"ゲートが開く",
 		"ゲートが閉じる",
@@ -345,11 +370,11 @@ test("keyboard map targeting stays isolated from editing and command focus survi
 	expect(await text(page, "target")).toBe("対象 (7, 3)");
 	await add(page, "ステップ数で待機", { 待機するステップ数: "10" });
 	await add(page, "方向へ移動", { 方向: "→ 右" });
-	await focusText(page, "命令 2 を上へ移動 ↑");
+	await focusText(page, "命令 2 を上へ移動");
 	await page.keyboard.press("Enter");
 	await page.clock.runFor(64);
 	await expect
-		.poll(() => page.evaluate(() => window.puzzle.screen.ui.focusedNode?.text))
+		.poll(() => page.evaluate(() => window.puzzle.screen.ui.focusedNode?.accessibleName))
 		.toContain("命令 1");
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Space");
@@ -364,7 +389,7 @@ test("all 50 commands remain reachable and event pages bound the displayed histo
 	for (let i = 1; i < 50; i++) await activate(page, "＋ 命令を追加");
 	await activate(page, "＋ 命令を追加");
 	expect(await text(page, "error")).toContain("50命令");
-	await activate(page, "命令 50 を削除 ×");
+	await activate(page, "命令 50 を削除");
 	await expect
 		.poll(() =>
 			page.evaluate(() => window.puzzle.screen.commands.children.length),
@@ -424,13 +449,7 @@ test("production subpath, registry inventory and 320/390 layouts stay healthy", 
 	page.on("pageerror", (e) => errors.push(e.message));
 	await open(page);
 	await page.reload();
-	await page.evaluate(async () => {
-		const manifest = await (await fetch(".vite/manifest.json")).json();
-		window.puzzle = await import(
-			new URL(manifest["src/main.ts"].file, document.baseURI).href
-		);
-	});
-	await page.clock.runFor(32);
+	await bindScreen(page);
 	const inventory = await (await request.get("dependencies.json")).json();
 	const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8")) as {
 		packages: Record<string, { version: string; integrity: string }>;
@@ -609,4 +628,134 @@ test("saved drafts, invalid loads and rewind leave execution isolated", async ({
 	expect(await text(page, "status")).toBe("一時停止");
 	await activate(page, "1 ステップ →");
 	expect(await text(page, "gate")).toContain("開放");
+});
+
+test("repairs a simultaneous collision without losing a separate restart draft", async ({
+	page,
+}) => {
+	await open(page);
+	await hint(page, true);
+	await transport(page, "1 ステップ →");
+	await add(page, "ステップ数で待機", { 待機するステップ数: "3" });
+	await transport(page, "ここから編集");
+	expect(await text(page, "draftBadge")).toContain("1命令");
+	await activate(page, "A、ステップ1、下へ1歩");
+	await activate(page, "右へ1歩");
+	await activate(page, "取り消す");
+	expect(await text(page, "status")).toContain("Conflict");
+	await activate(page, "ここから編集");
+	await activate(page, "A、ステップ1、下へ1歩");
+	await activate(page, "右へ1歩");
+	await activate(page, "変更を反映");
+	expect(await text(page, "status")).toBe("一時停止");
+	expect(await text(page, "draftBadge")).toContain("2命令");
+	expect(await text(page, "positions")).toBe("A (2, 3) · B (2, 5)");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "positions")).toBe("A (3, 3) · B (2, 4)");
+});
+
+test("seeks to a chosen step and revises only the remaining motion across rotation", async ({
+	page,
+}) => {
+	await open(page);
+	await add(page, "方向へ移動", { 方向: "→ 右", マス数: "2" });
+	await transport(page, "1 ステップ →");
+	await activate(page, "1 ステップ →");
+	await focusText(page, "戻り先のステップ");
+	const target = page.getByRole("textbox", {
+		name: "戻り先のステップ",
+		exact: true,
+	});
+	await target.fill("3");
+	await activate(page, "まで戻す");
+	expect(await text(page, "now")).toBe("Step 2");
+	await focusText(page, "戻り先のステップ");
+	await target.fill("1");
+	await activate(page, "まで戻す");
+	expect(await text(page, "now")).toBe("Step 1");
+	expect(await text(page, "positions")).toContain("A (3, 3)");
+	await activate(page, "ここから編集");
+	await page.setViewportSize({ width: 844, height: 390 });
+	await waitForSurface(page, 844, 390);
+	expect(
+		await page.evaluate(() => {
+			const { game, screen: s } = window.puzzle;
+			return (
+				s.mapPanel.visible &&
+				s.editor.visible &&
+				game.viewport.width > 200 &&
+				s.region.bounds.x + s.region.bounds.width <= s.editor.bounds.x
+			);
+		}),
+	).toBe(true);
+	await activate(page, "A、ステップ2、右へ1歩");
+	await activate(page, "上へ1歩");
+	await activate(page, "変更を反映");
+	expect(await text(page, "now")).toBe("Step 1");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "positions")).toContain("A (3, 2)");
+	await activate(page, "1つ戻す");
+	await activate(page, "1つ戻す");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "positions")).toContain("A (3, 3)");
+});
+
+test("synthesizes a cue through Web Audio and remembers mute across reloads", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			if (this.buffer?.duration) {
+				document.documentElement.dataset.cue = String(this.buffer.duration);
+				document.documentElement.dataset.rate = String(this.buffer.sampleRate);
+			}
+			return start.apply(this, args);
+		};
+	});
+	await open(page);
+	await tab(page, "命令");
+	await activate(page, "待機");
+	await expect
+		.poll(() =>
+			page.evaluate(() => Number(document.documentElement.dataset.cue)),
+		)
+		.toBeGreaterThan(0);
+	expect(await page.evaluate(() => document.documentElement.dataset.rate)).toBe("32000");
+	await tab(page, "遊び方");
+	await select(page, "効果音の音量", "消音");
+	expect(
+		await page.evaluate(() => window.puzzle.game.audio.group("effects").volume),
+	).toBe(0);
+	await page.reload();
+	await bindScreen(page);
+	await tab(page, "遊び方");
+	await expect(
+		page.getByRole("combobox", { name: "効果音の音量" }),
+	).toHaveValue("0");
+	await tab(page, "命令");
+	await activate(page, "待機");
+	expect(await text(page, "draftBadge")).toContain("1命令");
+	expect(
+		await page.evaluate(() => document.documentElement.dataset.cue),
+	).toBeUndefined();
+});
+
+test("names each action by actor and absolute step, including repeated moves", async ({ page }) => {
+	await open(page);
+	await tab(page, "命令");
+	await activate(page, "右へ1歩");
+	await activate(page, "右へ1歩");
+	const slot = "A、ステップ2、右へ1歩";
+	await focusText(page, slot);
+	const action = (name: string) => page.getByRole("button", { name, exact: true });
+	await expect(action(slot)).toHaveText("→");
+	await activate(page, slot);
+	await expect(action(`${slot}、選択中`)).toBeFocused();
+	await activate(page, "下へ1歩");
+	await focusText(page, "A、ステップ2、下へ1歩");
+	await expect(action("A、ステップ1、右へ1歩")).toHaveText("→");
+	await expect(action("A、ステップ2、下へ1歩")).toHaveText("↓");
+	await tab(page, "遊び方");
+	await expect(action("A、ステップ2、下へ1歩")).toHaveCount(0);
 });

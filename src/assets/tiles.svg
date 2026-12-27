@@ -1,1 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="336" height="48"><g transform="translate(0 0)"><rect width="48" height="48" fill="#dce4dc"/><path d="M0 47.5H48M47.5 0V48" stroke="#bdccc5"/></g><g transform="translate(48 0)"><rect width="48" height="48" rx="2" fill="#273c48"/><rect x="3" y="3" width="42" height="9" rx="2" fill="#3c5663"/><path d="M3 44H45" stroke="#182c37" stroke-width="3"/></g><g transform="translate(96 0)"><rect width="48" height="48" fill="#dce4dc"/><path d="M0 47.5H48M47.5 0V48" stroke="#bdccc5"/><rect x="8" y="8" width="32" height="32" rx="7" fill="#e3c678" stroke="#9d8046" stroke-width="2"/><circle cx="24" cy="24" r="11" fill="#685637"/><text x="24" y="30" text-anchor="middle" fill="#fff0c0" font-family="sans-serif" font-weight="bold" font-size="17">1</text></g><g transform="translate(144 0)"><rect width="48" height="48" fill="#dce4dc"/><path d="M0 47.5H48M47.5 0V48" stroke="#bdccc5"/><rect x="8" y="8" width="32" height="32" rx="7" fill="#e3c678" stroke="#9d8046" stroke-width="2"/><circle cx="24" cy="24" r="11" fill="#685637"/><text x="24" y="30" text-anchor="middle" fill="#fff0c0" font-family="sans-serif" font-weight="bold" font-size="17">2</text></g><g transform="translate(192 0)"><rect width="48" height="48" fill="#dce4dc"/><path d="M0 47.5H48M47.5 0V48" stroke="#bdccc5"/><rect x="3" y="2" width="42" height="44" rx="4" fill="#6f5a3a"/><path d="M10 4V44M24 4V44M38 4V44" stroke="#f3ca75" stroke-width="5"/><rect x="3" y="19" width="42" height="10" fill="#273c48"/></g><g transform="translate(240 0)"><rect width="48" height="48" fill="#dce4dc"/><path d="M0 47.5H48M47.5 0V48" stroke="#bdccc5"/><path d="M6 5V43M42 5V43" stroke="#3f9c88" stroke-width="4"/><path d="M14 24H34M29 19L34 24L29 29" fill="none" stroke="#3f9c88" stroke-width="2"/></g><g transform="translate(288 0)"><rect width="48" height="48" fill="#dce4dc"/><path d="M0 47.5H48M47.5 0V48" stroke="#bdccc5"/><rect x="3" y="3" width="42" height="42" rx="6" fill="#357965"/><path d="M12 21H35M27 13L35 21L27 29" fill="none" stroke="#d5f8b3" stroke-width="3"/><text x="24" y="40" text-anchor="middle" fill="#d5f8b3" font-family="sans-serif" font-size="9" font-weight="bold">EXIT</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="336" height="48" viewBox="0 0 336 48">
+  <defs>
+    <g id="floor">
+      <path fill="#152930" d="M0 0h48v48H0z"/>
+      <rect x=".7" y=".7" width="46.6" height="46.6" rx="2" fill="#2c4750"/>
+      <path d="M2 7V2h5m34 44h5v-5" stroke="#43606a" fill="none"/>
+      <circle cx="24" cy="24" r="1.6" fill="#45636d"/>
+    </g>
+    <g id="switch">
+      <use xlink:href="#floor"/>
+      <path d="M11 5h26l6 6v26l-6 6H11l-6-6V11z" stroke="#0d232d" stroke-width="2" fill="#fcd798"/>
+      <path d="M10 32h28v4H10z" fill="#102934"/>
+      <path d="M15 14h-4v4l6 2v5h-6" fill="none" stroke="#102934" stroke-width="3" stroke-linecap="square"/>
+    </g>
+    <pattern id="stripe" width="11" height="11" patternTransform="rotate(35)" patternUnits="userSpaceOnUse">
+      <path fill="#ff9e76" d="M0 0h5v11H0z"/>
+    </pattern>
+  </defs>
+  <use xlink:href="#floor"/>
+  <g transform="translate(48)">
+    <rect width="48" height="48" fill="#102329"/>
+    <rect x="1" y="1" width="46" height="46" rx="3" fill="#48616b"/>
+    <path d="M2 39V4l2-2h40l2 2v35z" fill="#759098"/>
+    <path d="M4 4h40" stroke="#91aab0" stroke-width="2"/>
+    <path d="M9 10h3m24 21h3" stroke="#526e78" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(96)">
+    <use xlink:href="#switch"/>
+    <path d="M25 17l5-4v13m-5 0h10" fill="none" stroke="#102934" stroke-width="3"/>
+  </g>
+  <g transform="translate(144)">
+    <use xlink:href="#switch"/>
+    <path d="M24 14h9v5l-8 4v3h10" fill="none" stroke="#102934" stroke-width="3"/>
+  </g>
+  <g transform="translate(192)">
+    <use xlink:href="#floor"/>
+    <rect x="6" width="36" height="48" fill="#182630"/>
+    <path d="M7 1h34v9H7zm0 37h34v9H7z" fill="url(#stripe)"/>
+    <path d="M13 10v28m22-28v28" stroke="#ff9e76" stroke-width="3"/>
+    <path d="M19 19l10 10m0-10L19 29" stroke="#ffc3aa" stroke-width="4"/>
+  </g>
+  <g transform="translate(240)">
+    <use xlink:href="#floor"/>
+    <path d="M7 4h34M7 44h34" fill="none" stroke="#8df0bd" stroke-width="5"/>
+    <path d="M14 16l8 8-8 8m11-16 8 8-8 8" fill="none" stroke="#8df0bd" stroke-width="3"/>
+  </g>
+  <g transform="translate(288)">
+    <use xlink:href="#floor"/>
+    <rect x="3" y="3" width="42" height="42" rx="4" fill="#88f0c2"/>
+    <path d="M24 12V9H11v30h13v-4M17 24h20l-8-8m0 16 8-8" fill="none" stroke="#0b3833" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+</svg>

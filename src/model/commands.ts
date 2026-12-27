@@ -80,3 +80,34 @@ export function commandText(command: Command): string {
     }
   }
 }
+
+// Compare the typed fields independently of JSON property order.
+export function sameCommand(a: Command, b: Command): boolean {
+  switch (a.kind) {
+    case "go":
+      return b.kind === "go" && a.x === b.x && a.y === b.y;
+    case "move":
+      return (
+        b.kind === "move" && a.direction === b.direction && a.count === b.count
+      );
+    case "wait":
+      return b.kind === "wait" && a.steps === b.steps;
+    case "interact":
+      return b.kind === "interact" && a.target === b.target;
+    case "until": {
+      if (b.kind !== "until") return false;
+      const x = a.condition,
+        y = b.condition;
+      switch (x.kind) {
+        case "at":
+          return (
+            y.kind === "at" && x.actor === y.actor && x.x === y.x && x.y === y.y
+          );
+        case "escaped":
+          return y.kind === "escaped" && x.actor === y.actor;
+        case "door":
+          return y.kind === "door" && x.door === y.door && x.open === y.open;
+      }
+    }
+  }
+}
