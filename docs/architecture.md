@@ -2,7 +2,7 @@
 
 ## SDK の利用範囲
 
-Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Core は 0.5.2、Network は 0.1.2、Session・Simulation は 0.1.1、その他の機能別パッケージは 0.1.0 に固定する。盤面は Grid と Pathfinding、再生は Simulation と History、外部入力は Validation と Persistence を使う。Network と Session を利用する協力プレイの検証はゲームの起動経路から独立させている。
+Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Core は 0.6.0、UI は 0.2.0、Network は 0.1.2、Pointer・Session・Simulation は 0.1.1、その他の機能別パッケージは 0.1.0 に固定する。盤面は Grid と Pathfinding、再生は Simulation と History、外部入力は Validation と Persistence を使う。Network と Session を利用する協力プレイの検証はゲームの起動経路から独立させている。
 
 モデルは Node でも実行でき、DOM、PixiJS、描画の初期化を必要としない。Web は Game の非同期起動、シーン、描画、ブラウザ入力を担当する。エラー通知は Game のロガーから購読する。
 
@@ -45,7 +45,7 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Cor
 
 `SnapshotHistory` には直近201状態を記録する。範囲外への移動と変更の確定時に、固定したシードと計画から指定時刻まで再計算する。計算量は再生するステップ数に比例する。計画の変更時は命令番号、進行量、経路、ログの整合を取り直し、人物と設備の照合に成功した後で新しい実行へ切り替える。再計算の途中では画面更新や音の再生を行わない。変更なしの確定、取り消しでは再計算しない。
 
-短い効果音は初回利用時に数値列から生成し、WAV の Blob URL 経由で読み込む。読み込み完了時に URL を破棄する。ハンドルと再生はシーンが所有する。波形の生成や音量設定を実行結果の判定に使わない。
+短い効果音6種類は初回利用時にモノラルの Float32Array（32 kHz）として生成し、`context.assets.createPcm` で登録する。シーン内では音源を再利用し、ハンドルと再生はシーンが所有する。波形の生成や音量設定を実行結果の判定に使わない。
 
 ## Simpludifyとゲーム時間
 
@@ -65,7 +65,7 @@ Scene の onUpdate が StepClock に秒数を渡す。1倍速では0.65秒ごと
 
 Sceneを作り直すと画面状態とノードも新しく生成する。Sceneの非アクティブ化でフォーカスを解放し、Action、ポインター、画像、Tween、ネイティブミラーの破棄はSDKへ委ねる。HMR時と明示的な埋め込み解除時には `game.dispose()` を使う。下書きは明示操作で localStorage に保存できる。
 
-Canvas UI の見出し、状態、入力エラーは SDK のセマンティックミラーを通じてブラウザに公開する。読み上げと実機 IME の検証範囲は [移行報告](work-reports/2026-11-02-canvas-ui.md) を参照。
+Canvas UI の見出し、状態、入力エラーは SDK のセマンティックミラーを通じてブラウザに公開する。タイムラインでは各マスの記号と読み上げ名を分け、人物、巻き戻しを反映したステップ番号、1回分の行動、選択状態を伝える。読み上げと実機 IME の検証範囲は [移行報告](work-reports/2026-11-02-canvas-ui.md) を参照。
 
 ## ビルドと配信
 

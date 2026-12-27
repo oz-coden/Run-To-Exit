@@ -1,7 +1,7 @@
 import type { AssetHandle, Game, SceneContext } from "@simpludify/web";
 import type { Run } from "../model";
 import type { PlaybackChange } from "../playback";
-import { wave, type Cue } from "./cues";
+import { renderCue, sampleRate, type Cue } from "./cues";
 
 export function playbackCue(
   change: PlaybackChange,
@@ -40,17 +40,10 @@ export function createEffects(game: Game, context: SceneContext) {
     try {
       let asset = bank.get(cue);
       if (!asset) {
-        const url = URL.createObjectURL(
-          new Blob([wave(cue)], { type: "audio/wav" }),
-        );
-        const release = () => URL.revokeObjectURL(url);
-        try {
-          asset = context.assets.load({ kind: "audio", url });
-          void asset.ready.then(release, release);
-        } catch (error) {
-          release();
-          throw error;
-        }
+        asset = context.assets.createPcm({
+          sampleRate,
+          channels: [renderCue(cue)],
+        });
         bank.set(cue, asset);
       }
       if (game.audio.state !== "running") void game.audio.unlock();

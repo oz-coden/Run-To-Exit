@@ -243,13 +243,16 @@ export function createEditor(options: {
 				});
 				const actions = (
 					[
-						[-1, "上へ移動", "↑"],
-						[1, "下へ移動", "↓"],
-						[0, "削除", "×"],
+						[-1, "上へ移動", "↑ 上へ"],
+						[1, "下へ移動", "↓ 下へ"],
+						[0, "削除", "× 削除"],
 					] as const
-				).map(([delta, title, glyph]) => {
+				).map(([delta, title, caption]) => {
 					const action = button(
-						`命令 ${index + 1} を${title} ${glyph}`,
+						{
+							text: caption,
+							accessibleName: `命令 ${index + 1} を${title}`,
+						},
 						() => {
 							const items = draft[selected];
 							if (!delta) items.splice(index, 1);

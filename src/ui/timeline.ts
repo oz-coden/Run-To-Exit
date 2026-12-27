@@ -1,10 +1,22 @@
 import { CanvasColumn, CanvasRow, type CanvasStyle } from "@simpludify/web";
-import { type Command, type Plan } from "../model";
+import { commandText, type Command, type Plan } from "../model";
 import { actionAt, editAction, appendAction } from "../timeline";
 import { stage } from "../stage";
 import { button, colors, label } from "./widgets";
 
 const arrows = { left: "←", up: "↑", down: "↓", right: "→" } as const;
+const directionNames = {
+	left: "左",
+	up: "上",
+	down: "下",
+	right: "右",
+} as const;
+function stepName(command: Command) {
+	// Repeated commands occupy multiple slots. Each slot edits a single action.
+	if (command.kind === "move") return `${directionNames[command.direction]}へ1歩`;
+	if (command.kind === "wait") return "1ステップ待機";
+	return commandText(command);
+}
 const pause: Command = { kind: "wait", steps: 1 };
 function glyph(c: Command) {
 	switch (c.kind) {
@@ -99,7 +111,10 @@ export function createTimeline(opts: {
 	}
 	const keys = (["left", "up", "down", "right"] as const).map((direction) =>
 		button(
-			arrows[direction],
+			{
+				text: arrows[direction],
+				accessibleName: `${directionNames[direction]}へ1歩`,
+			},
 			() => edit({ kind: "move", direction, count: 1 }),
 			{ ...flex, fontSize: 19 },
 		),
@@ -151,6 +166,9 @@ export function createTimeline(opts: {
 				const picked = active && selected === at;
 				slot.enabled = !!item && opts.writable(person.id);
 				slot.setText(item ? glyph(item.command) : "·");
+				slot.setAccessibleName(
+					`${person.id}、ステップ${base + at + 1}、${item ? stepName(item.command) : "空き"}${picked ? "、選択中" : ""}`,
+				);
 				slot.setStyle({
 					background: picked
 						? person.color

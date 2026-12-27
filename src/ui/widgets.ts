@@ -3,6 +3,7 @@ import {
 	CanvasLabel,
 	CanvasSelect,
 	CanvasTextInput,
+	type CanvasButtonOptions,
 	type CanvasLabelOptions,
 	type CanvasStyle,
 } from "@simpludify/web";
@@ -39,7 +40,7 @@ export const heading = (
 		{ fontSize: 20, color: colors.text, ...style },
 	);
 export const button = (
-	text: string,
+	text: string | CanvasButtonOptions,
 	action: () => void,
 	style: CanvasStyle = {},
 ) => CanvasButton(text, action, { ...control, ...style });

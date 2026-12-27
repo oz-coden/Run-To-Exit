@@ -24,7 +24,7 @@
     "@simpludify/session": "0.1.1",
     "@simpludify/simulation": "0.1.1",
     "@simpludify/validation": "0.1.0",
-    "@simpludify/web": "0.5.2"
+    "@simpludify/web": "0.6.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

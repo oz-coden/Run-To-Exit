@@ -1,5 +1,5 @@
 // Pure PCM synthesis in seconds. Each cue is rendered once and reused.
-const rate = 32000;
+export const sampleRate = 32000;
 const cues = {
   add: [0.075, 0.16, 49],
   pause: [0.135, 0.18, 50],
@@ -9,9 +9,9 @@ const cues = {
   clear: [0.48, 0.22, 54],
 } as const;
 export type Cue = keyof typeof cues;
-function renderCue(id: Cue) {
+export function renderCue(id: Cue) {
   const [seconds, level, initial] = cues[id];
-  const out = new Float32Array(Math.round(rate * seconds));
+  const out = new Float32Array(Math.round(sampleRate * seconds));
   let seed: number = initial;
   function layer(
     start: number,
@@ -26,14 +26,14 @@ function renderCue(id: Cue) {
     let phase = 0,
       smooth = 0,
       prior = 0;
-    const n = Math.round(length * rate),
-      offset = Math.round(start * rate);
+    const n = Math.round(length * sampleRate),
+      offset = Math.round(start * sampleRate);
     for (let i = 0; i < n && offset + i < out.length; i++) {
       const x = i / n,
-        t = i / rate;
+        t = i / sampleRate;
       const env =
         Math.min(1, t / attack, (length - t) / 0.013) * Math.exp(-decay * x);
-      phase += (2 * Math.PI * freq * (end / freq) ** x) / rate;
+      phase += (2 * Math.PI * freq * (end / freq) ** x) / sampleRate;
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       smooth += 0.38 * (seed / 2147483648 - 1 - smooth);
       prior += 0.09 * (smooth - prior);
@@ -81,29 +81,4 @@ function renderCue(id: Cue) {
   for (const v of out) peak = Math.max(peak, Math.abs(v));
   for (let i = 0; i < out.length; i++) out[i] *= level / peak;
   return out;
-}
-
-// The public SDK accepts audio URLs. Wrap mono samples in a small PCM WAV.
-export function wave(cue: Cue) {
-  const samples = renderCue(cue);
-  const bytes = new ArrayBuffer(44 + 2 * samples.length);
-  const data = new DataView(bytes);
-  const tag = (at: number, text: string) =>
-    new Uint8Array(bytes, at, text.length).set(new TextEncoder().encode(text));
-  tag(0, "RIFF");
-  data.setUint32(4, bytes.byteLength - 8, true);
-  tag(8, "WAVEfmt ");
-  data.setUint32(16, 16, true);
-  data.setUint16(20, 1, true);
-  data.setUint16(22, 1, true);
-  data.setUint32(24, rate, true);
-  data.setUint32(28, rate * 2, true);
-  data.setUint16(32, 2, true);
-  data.setUint16(34, 16, true);
-  tag(36, "data");
-  data.setUint32(40, bytes.byteLength - 44, true);
-  samples.forEach((s, i) =>
-    data.setInt16(44 + i * 2, Math.round(s * 32767), true),
-  );
-  return bytes;
 }
