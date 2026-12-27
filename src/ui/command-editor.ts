@@ -63,6 +63,12 @@ export function createEditor(options: {
 		{ gap: 6, shrink: 0 },
 	);
 	editBar.visible = false;
+	function setCommands(items: Command[]) {
+		if (items.length > commandLimit)
+			throw new Error("1人につき50命令まで追加できます。");
+		draft[selected] = items;
+		draftEdited();
+	}
 	const timeline = createTimeline(stage, {
 		program: () => draft,
 		actor: () => selected,
@@ -73,12 +79,7 @@ export function createEditor(options: {
 				step === null ? "＋ 命令を追加" : `Step ${step} をこの命令に変更`,
 			);
 		},
-		update(items) {
-			if (items.length > commandLimit)
-				throw new Error("1人につき50命令まで追加できます。");
-			draft[selected] = items;
-			draftEdited();
-		},
+		update: setCommands,
 	});
 	function finish(apply: boolean) {
 		try {
@@ -361,6 +362,7 @@ export function createEditor(options: {
 		get selected() {
 			return selected;
 		},
+		setCommands,
 		draft: () => ({ plan: backup ?? draft, seed }),
 		sync,
 		load,

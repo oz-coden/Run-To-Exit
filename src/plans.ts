@@ -12,7 +12,7 @@ import type { Command, Condition, Plan, Stage } from "./model";
 
 export const commandLimit = 50;
 export const storageKey = "run-to-exit.draft";
-export const rulesVersion = 1;
+export const rulesVersion = 2;
 export const stageRevision = 1;
 
 export function planSchema(stage: Stage, limit = commandLimit) {
@@ -66,7 +66,8 @@ export function draftCodec(stage: Stage) {
   const key =
     stage.id === "relay-room-v1" ? storageKey : storageKey + "." + stage.id;
   const decode = fields({
-    rules: oneOf(rulesVersion),
+    // Version 2 changes only which simultaneous moves are accepted.
+    rules: oneOf(1, rulesVersion),
     stage: oneOf(stage.id),
     revision: oneOf(stageRevision),
     seed: integerIn(0, 0xffff_ffff),

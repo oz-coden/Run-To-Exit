@@ -22,7 +22,9 @@ function checkMoves(
   const moving = intents.filter((i) => !same(i.person, i.target));
   if (!moving.length) return;
   const destinations = new Map<string, typeof moving>();
+  const departures = new Map<string, Point>();
   for (const intent of moving) {
+    departures.set(intent.person.id, intent.target);
     const cell = key(intent.target);
     const group = destinations.get(cell);
     if (group) group.push(intent);
@@ -38,12 +40,21 @@ function checkMoves(
         [a.target],
       );
     const occupant = occupancy.at(key(a.target), state.people);
-    if (occupant)
+    if (!occupant) continue;
+    const departure = departures.get(occupant);
+    if (!departure)
       return fail(
         "occupied",
-        "ステップ開始時に人物がいるマスには進めません。位置交換・追従する連鎖移動も禁止です。",
+        "移動先にいる人物がこの手で動きません。行動のタイミングをずらしてください。",
         [a.person.id, occupant],
         [a.target],
+      );
+    if (same(departure, a.person))
+      return fail(
+        "occupied",
+        "同じ手で2人の位置は入れ替えられません。片方を別のマスに移してください。",
+        [a.person.id, occupant],
+        [a.target, departure],
       );
   }
 }

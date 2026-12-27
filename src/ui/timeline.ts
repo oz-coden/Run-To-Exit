@@ -18,7 +18,7 @@ function stepName(command: Command) {
 	return commandText(command);
 }
 const pause: Command = { kind: "wait", steps: 1 };
-function glyph(c: Command) {
+export function glyph(c: Command) {
 	switch (c.kind) {
 		case "move":
 			return arrows[c.direction];
@@ -40,6 +40,29 @@ const compact: CanvasStyle = {
 	fontSize: 14,
 };
 const flex: CanvasStyle = { ...compact, width: 0, grow: 1 };
+
+export function movementButtons(
+	add: (command: Command) => void,
+	brief = false,
+) {
+	const keys = (["left", "up", "down", "right"] as const).map((direction) =>
+		button(
+			{
+				text: arrows[direction],
+				accessibleName:
+					(brief ? "追加、" : "") + `${directionNames[direction]}へ1歩`,
+			},
+			() => add({ kind: "move", direction, count: 1 }),
+			{ ...flex, fontSize: brief ? 23 : 19, minHeight: brief ? 48 : 40 },
+		),
+	);
+	const wait = button(
+		brief ? { text: "待機", accessibleName: "追加、待機" } : "待機",
+		() => add(pause),
+		{ ...flex, minHeight: brief ? 48 : 40 },
+	);
+	return [...keys, wait];
+}
 
 // Fixed viewport. The number of Canvas controls does not depend on program length.
 export function createTimeline(
@@ -112,17 +135,6 @@ export function createTimeline(
 			hint.setText((e as Error).message);
 		}
 	}
-	const keys = (["left", "up", "down", "right"] as const).map((direction) =>
-		button(
-			{
-				text: arrows[direction],
-				accessibleName: `${directionNames[direction]}へ1歩`,
-			},
-			() => edit({ kind: "move", direction, count: 1 }),
-			{ ...flex, fontSize: 19 },
-		),
-	);
-	const wait = button("待機", () => edit(pause), flex);
 	const insert = button("前に待機", () => edit(pause, true), flex);
 	const remove = button("削除", () => edit(null), { ...flex, color: 0xffb39b });
 	const cancel = button(
@@ -133,7 +145,7 @@ export function createTimeline(
 		},
 		flex,
 	);
-	const actions = CanvasRow([...keys, wait], { gap: 4, shrink: 0 });
+	const actions = CanvasRow(movementButtons(edit), { gap: 4, shrink: 0 });
 	const choices = CanvasRow([insert, remove, cancel], { gap: 4, shrink: 0 });
 	const panel = CanvasColumn(
 		[

@@ -24,6 +24,7 @@ import { button, colors, heading } from "./widgets";
 import { createHelp } from "./help";
 import { createMapPanel } from "./map-panel";
 import { createEditor } from "./command-editor";
+import { createQuickPlan } from "./quick-plan";
 import { createLogs } from "./log-panel";
 
 export function createScreen(
@@ -56,12 +57,18 @@ export function createScreen(
 		onEdit: render,
 	});
 
+	const quick = createQuickPlan(stage, {
+		select,
+		set: editing.setCommands,
+		details: () => setTab("editor"),
+	});
 	const map = createMapPanel(
 		playback,
 		() => setTab("editor"),
 		room.hint,
 		() => leaveRoom(following),
 		following ? "次の区画へ" : "施設図に戻る",
+		quick,
 	);
 	const log = createLogs(focusLog);
 	const { help, volume, examples, best } = createHelp(
@@ -72,7 +79,7 @@ export function createScreen(
 	);
 	const { editor } = editing.nodes;
 	const { logs } = log.nodes;
-	const { titleRow, hint } = map;
+	const { titleRow, hint, stageTitle } = map;
 	const { mapPanel, region, status, runNote } = map.nodes;
 	const content = CanvasRow([mapPanel, editor, logs, help], {
 		grow: 1,
@@ -92,65 +99,105 @@ export function createScreen(
 		responsive();
 	}
 	function responsive(): void {
-		const compact = layout !== "wide";
-		const beside = layout === "landscapeEditor" && tab === "editor";
+		const wide = layout === "wide";
 		const landscape = layout === "landscape" || layout === "landscapeEditor";
 		const short = layout === "short";
-		const singleLine = !compact || landscape;
+		const stacked = !wide && !landscape;
+		const alongside =
+			wide || (layout === "landscapeEditor" && tab === "editor");
+		const tight = landscape || short;
+		const mini = layout === "portraitShort";
+		const oneLine = tight || mini;
+		root.setStyle({
+			padding: wide ? 24 : oneLine ? 6 : 12,
+			gap: wide ? 22 : oneLine ? 6 : 12,
+		});
+		content.setStyle({ gap: wide ? 24 : 8 });
 		bar.setStyle({
-			direction: singleLine ? "row" : "column",
-			gap: singleLine ? 12 : 6,
+			direction: stacked && !oneLine ? "column" : "row",
+			gap: wide ? 20 : 6,
 		});
 		brand.setStyle({
-			width: singleLine ? (landscape ? 132 : 326) : "100%",
-			direction: "row",
+			width: wide ? 0 : oneLine ? 62 : "100%",
+			grow: wide ? 1 : 0,
 			align: "center",
-			gap: landscape ? 2 : 8,
+			gap: 8,
 		});
-		brandMark.visible = !landscape;
-		title.visible = !landscape;
-		status.setStyle({ fontSize: landscape ? 11 : 13 });
-		nav.setStyle({ grow: singleLine ? 1 : 0, width: singleLine ? 0 : "100%" });
-		titleRow.visible = hint.visible = !landscape && !short;
-		region.setStyle({ minHeight: short ? "45%" : 100 });
+		brandMark.visible = title.visible = !oneLine;
+		status.visible = !oneLine;
+		status.setStyle({ fontSize: 13 });
+		fullscreen.setStyle({
+			width: oneLine ? 46 : 64,
+			padding: oneLine ? 2 : 6,
+			fontSize: oneLine ? 12 : 14,
+		});
+		nav.setStyle({
+			grow: wide || oneLine ? 1 : 0,
+			width: wide || oneLine ? 0 : "100%",
+			maxWidth: wide ? 510 : "100%",
+		});
+		tabs.forEach((node, i) => {
+			const active = ["map", "editor", "logs", "help"][i] === tab;
+			node.setStyle({
+				background: active ? colors.accent : 0x0c1920,
+				color: active ? colors.text : colors.muted,
+				fontSize: oneLine ? 12 : 14,
+				padding: oneLine ? 1 : 5,
+				radius: 8,
+				width: 0,
+			});
+		});
+		titleRow.visible = !tight;
+		hint.visible = !tight;
+		stageTitle.setStyle({ fontSize: wide ? 26 : 19 });
+		hint.setStyle({ fontSize: wide ? 16 : 14 });
+		map.stagePanel.setStyle({ gap: wide ? 12 : 7 });
+		region.setStyle({ minHeight: short ? 90 : 0 });
+		mapPanel.visible = tab === "map" || alongside;
 		mapPanel.setStyle({
-			direction: landscape ? "row" : "column",
-			padding: landscape || short ? 0 : 12,
-		});
-		map.controls.setStyle({
-			width: landscape ? "46%" : "100%",
-			height: landscape ? "100%" : short ? "50%" : compact ? "48%" : 214,
-			minHeight: short ? "50%" : 0,
-			gap: short || landscape ? 5 : 8,
-			padding: short || landscape ? 2 : 8,
-		});
-		map.settings.setStyle({
-			direction: compact && !landscape ? "column" : "row",
-			wrap: true,
-		});
-		map.rates.setStyle({
-			width: compact && !landscape ? "100%" : 120,
+			direction: stacked ? "column" : "row",
+			gap: tight ? 6 : wide ? 26 : 10,
 			grow: 1,
+			width: alongside && tab !== "map" ? 0 : "100%",
 		});
-		map.seekRow.setStyle({
-			width: compact && !landscape ? "100%" : 180,
-			grow: 1,
+		map.consolePanel.visible = tab === "map";
+		map.controls.setStyle({ gap: wide ? 14 : 7 });
+		map.consolePanel.setStyle({
+			width: wide ? "36%" : landscape ? "46%" : "100%",
+			minWidth: wide ? 320 : 0,
+			maxWidth: wide ? 440 : "100%",
+			height: wide
+				? stage.switches.length
+					? 478
+					: 416
+				: short
+					? "50%"
+					: stacked
+						? stage.switches.length
+							? 333
+							: 282
+						: "100%",
+			gap: tight ? 5 : wide ? 16 : 8,
+			padding: tight ? 4 : wide ? 20 : 8,
+			radius: tight ? 8 : 14,
+			shrink: 0,
 		});
-		map.controls.visible = !beside;
-		mapPanel.visible = !compact || tab === "map" || beside;
-		editor.visible = tab === "editor" || (!compact && tab === "map");
+		quick.header.visible = wide;
+		quick.panel.setStyle({ gap: wide ? 16 : 5 });
+		map.seekRow.setStyle({ width: "100%" });
+		map.nodes.speed.setStyle({ width: wide ? 78 : 62 });
+		for (const key of [map.nodes.play, map.nodes.step])
+			key.setStyle({ padding: tight ? 2 : 5, fontSize: tight ? 12 : 14 });
+		editor.visible = tab === "editor";
 		logs.visible = tab === "logs";
 		help.visible = tab === "help";
-		mapPanel.setStyle({ grow: beside ? 1 : 1.35 });
-		editor.setStyle({ maxWidth: compact ? "100%" : 510 });
-		tabs.forEach((node, i) =>
-			node.setStyle({
-				background:
-					["map", "editor", "logs", "help"][i] === tab
-						? colors.accent
-						: colors.raised,
-			}),
-		);
+		for (const panel of [editor, logs, help])
+			panel.setStyle({
+				width: alongside ? "43%" : "100%",
+				grow: alongside ? 0 : 1,
+				maxWidth: wide ? 500 : "100%",
+				radius: 12,
+			});
 	}
 	const fullscreen = button("全画面", () => void display.toggle(), {
 		fontSize: 14,
@@ -163,7 +210,10 @@ export function createScreen(
 			fullscreen.visible = state !== "unavailable";
 			fullscreen.enabled = !pending;
 			fullscreen.setText(state === "fullscreen" ? "解除" : "全画面");
-			if (failed) runNote.setText("全画面の切り替えが許可されませんでした。");
+			if (failed) {
+				runNote.visible = true;
+				runNote.setText("全画面の切り替えが許可されませんでした。");
+			}
 		},
 		{ orientation: "landscape" },
 	);
@@ -177,6 +227,8 @@ export function createScreen(
 	function leaveRoom(destination?: Room) {
 		const run = playback.world.cleared ? null : playback.run;
 		if (run && run.state.step > replayLimit) {
+			runNote.visible = true;
+			setTab("map");
 			runNote.setText(
 				"中断保存できるのは20000ステップまでです。戻り先を指定して巻き戻してください。",
 			);
@@ -214,13 +266,19 @@ export function createScreen(
 		fontSize: 18,
 		grow: 1,
 	});
-	const leave = button("施設図", () => leaveRoom(), {
-		fontSize: 13,
-		padding: 5,
-		minWidth: 50,
-	});
-	const brand = CanvasRow([brandMark, title, leave, status], { shrink: 0 });
-	const nav = CanvasRow([...tabs, fullscreen], { gap: 5, shrink: 0 });
+	const leave = button(
+		{ text: "‹ 施設図", accessibleName: "施設図" },
+		() => leaveRoom(),
+		{
+			fontSize: 13,
+			padding: 5,
+			minWidth: 62,
+			background: 0x172e39,
+			color: colors.mint,
+		},
+	);
+	const brand = CanvasRow([brandMark, title, status, leave], { shrink: 0 });
+	const nav = CanvasRow([...tabs, fullscreen], { gap: 3, shrink: 0 });
 	const bar = CanvasRow([brand, nav], { shrink: 0, align: "center" });
 	const root = CanvasColumn([bar, content], {
 		height: "100%",
@@ -242,7 +300,7 @@ export function createScreen(
 		editing.render();
 		for (const n of examples) n.enabled = !playback.editing;
 		best.visible = !!slot.best[id];
-		map.render(editing.changed, editing.draft().plan);
+		map.render(editing.changed, editing.draft().plan, editing.selected);
 	}
 	function select(id: string) {
 		editing.select(id);
@@ -285,8 +343,10 @@ export function createScreen(
 		if (change === "step" && playback.run?.state.cleared) {
 			recordClear(slot, playback.run);
 			void store.save().then(() => {
-				if (!context.signal.aborted && store.warning)
+				if (!context.signal.aborted && store.warning) {
+					runNote.visible = true;
 					runNote.setText(store.warning);
+				}
 			});
 		}
 		if (playback.run)
@@ -308,7 +368,7 @@ export function createScreen(
 			map.controls.scrollTo(0, 0);
 		if (change === "limit")
 			runNote.setText(
-				`${playback.world.step}ステップで一時停止。「再開」または「1ステップ」で続けられます。`,
+				`${playback.world.step}ステップで一時停止。「再開」または「1手進む」で続けられます。`,
 			);
 	}
 	board.select(editing.selected);
@@ -333,6 +393,7 @@ export function createScreen(
 	context.onUpdate((seconds) => playback.advance(seconds));
 	return {
 		root,
+		quickPanel: quick.panel,
 		ui,
 		tabs,
 		fullscreen,

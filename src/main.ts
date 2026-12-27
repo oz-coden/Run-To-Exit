@@ -28,7 +28,10 @@ function report(problem: string) {
 	if (facility && !facility.root.disposed) {
 		facility.warning.visible = true;
 		facility.warning.setText(problem);
-	} else if (screen && !screen.root.disposed) screen.runNote.setText(problem);
+	} else if (screen && !screen.root.disposed) {
+		screen.runNote.visible = true;
+		screen.runNote.setText(problem);
+	}
 }
 game.logger.subscribe((entry) => {
 	if (entry.level === "error")

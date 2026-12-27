@@ -26,7 +26,7 @@ it.each([
   [0, 3, "same-cell", 2],
   [1, 7, "blocked", 1],
   [2, 9, "same-cell", 1],
-  [3, 6, "occupied", 3],
+  [3, 5, "same-cell", 2],
   [4, 10, "unreachable", 2],
 ] as const)(
   "validates both examples and their rewind in room %i",
@@ -101,6 +101,67 @@ it("reconstructs conflicts, independent drafts, unconfirmed edits and delayed si
     }
   }
 });
+it("resumes a v1 turn conflict before the newly legal step and keeps other saves", () => {
+  const old = newBook();
+  old.rules = 1;
+  const slot = old.slots[0];
+  for (const i of [0, 1, 2]) recordClear(slot, execute(i));
+  const room = rooms[3];
+  const id = room.stage.id;
+  const original = execute(3, room.solution, 2);
+  const draft = { plan: emptyPlan(room.stage), seed: 42 };
+  slot.paused[id] = {
+    draft,
+    run: { plan: room.solution, step: 2, seed: 0, conflict: true },
+    editing: futurePlan(original),
+    selected: "B",
+    speed: 2,
+  };
+  const migrated = decodeBook(old);
+  expect(migrated.rules).toBe(2);
+  expect(slot.paused[id].run?.conflict).toBe(true);
+  // Another room can be saved before the old interruption is opened.
+  const restored = decodeBook(JSON.parse(JSON.stringify(migrated))).slots[0];
+  expect(restored.best).toEqual(slot.best);
+  const saved = resume(room, restored.paused[id]);
+  expect(saved.draft).toEqual(draft);
+  expect(saved.editing).toEqual(futurePlan(original));
+  const run = saved.run!;
+  expect(run.conflict).toBeNull();
+  expect(run.state).toEqual(original.state);
+  expect(run.logs).toEqual(original.logs);
+  expect(stepRun(run).state.people).toMatchObject([
+    { x: 4, y: 3 },
+    { x: 4, y: 2 },
+  ]);
+  expect(stepRun(run).state.people).toMatchObject([
+    { escaped: true },
+    { x: 4, y: 3 },
+  ]);
+  expect(stepRun(run).state.cleared).toBe(true);
+  expect(run.state.step).toBe(5);
+});
+
+it("preserves real collisions in old saves and rejects spurious ones", () => {
+  const old = newBook();
+  old.rules = 1;
+  const room = rooms[0];
+  const id = room.stage.id;
+  const draft = { plan: room.failure, seed: 0 };
+  const run = { ...draft, step: 1, conflict: true };
+  old.slots[0].paused[id] = {
+    draft,
+    run,
+    editing: null,
+    selected: "A",
+    speed: 1,
+  };
+  const restore = () => resume(room, decodeBook(old).slots[0].paused[id]);
+  expect(restore().run?.conflict?.kind).toBe("same-cell");
+  run.step = 0;
+  expect(restore).toThrow("停止理由を再現できません。");
+});
+
 it("rejects corrupt, mismatched or excessive replays and closed-room progress", () => {
   const { stage, solution } = rooms[0];
   const draft = { plan: solution, seed: 0 };
@@ -117,7 +178,7 @@ it("rejects corrupt, mismatched or excessive replays and closed-room progress", 
     resume(rooms[0], { ...base, editing: emptyPlan(stage), run: null }),
   ).toThrow();
   const book = newBook();
-  expect(() => decodeBook({ ...book, rules: 2 })).toThrow();
+  expect(() => decodeBook({ ...book, rules: book.rules + 1 })).toThrow();
   expect(() => decodeBook({ ...book, active: 1 })).toThrow();
   book.slots[0].best[rooms[4].stage.id] = { ...draft, step: 3 };
   expect(() => decodeBook(book)).toThrow();

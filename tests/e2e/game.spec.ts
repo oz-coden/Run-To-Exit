@@ -259,7 +259,7 @@ test("guides a cleared run back to editing and identifies the person already out
 	await open(page);
 	await hint(page);
 	await tab(page, "マップ");
-	for (let step = 0; step < 9; step++) await activate(page, "1 ステップ →");
+	for (let step = 0; step < 9; step++) await activate(page, "1手進む");
 	expect(await text(page, "status")).toBe("全員脱出！");
 	expect.soft(await text(page, "runNote")).toContain("1つ戻す");
 	expect.soft(await text(page, "runNote")).not.toContain("ここから編集");
@@ -298,7 +298,7 @@ test("pauses, single-steps and keeps edits separate from the running snapshot", 
 	const note = await text(page, "runNote");
 	await page.waitForTimeout(250);
 	expect(await text(page, "runNote")).toBe(note);
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
 	expect(await text(page, "status")).toBe("一時停止");
 	await add(page, "ステップ数で待機", { 待機するステップ数: "2" });
 	expect(await text(page, "draftBadge")).toContain("次回用の変更あり");
@@ -321,7 +321,7 @@ test("Conflict rolls back both people and log selection highlights the command",
 }) => {
 	await open(page);
 	await hint(page, true);
-	await transport(page, "1 ステップ →");
+	await transport(page, "1手進む");
 	expect(await text(page, "status")).toContain("Conflict");
 	expect(await text(page, "outcome")).toContain("Step 1：same-cell");
 	expect(await text(page, "outcome")).toContain("最後に確定した Step 0");
@@ -452,7 +452,7 @@ test("all 50 commands remain reachable and event pages bound the displayed histo
 			page.evaluate(() => window.puzzle.screen.commands.children.length),
 		)
 		.toBe(49);
-    await transport(page, "1 ステップ →");
+    await transport(page, "1手進む");
     // Generate a long history through the public UI command; do not inject a plan/world snapshot.
     await page.evaluate(() => { for (let i = 0; i < 90; i++) window.puzzle.screen.step.activate(); });
     await page.clock.runFor(64);
@@ -540,13 +540,13 @@ test("production subpath, registry inventory and 320/390 layouts stay healthy", 
 			return {
 				mapWidth: game.viewport.width,
 				editorVisible: screen.editor.visible,
+				quickVisible: screen.quickPanel.visible,
 				noOverflow: document.documentElement.scrollWidth <= innerWidth,
 			};
 		});
 		expect(layout.mapWidth, `map width at ${width}px`).toBeGreaterThan(150);
-		expect(layout.editorVisible, `editor visibility at ${width}px`).toBe(
-			width === 900,
-		);
+		expect(layout.editorVisible, `detailed editor at ${width}px`).toBe(false);
+		expect(layout.quickVisible, `quick plan at ${width}px`).toBe(true);
 		expect(layout.noOverflow, `horizontal overflow at ${width}px`).toBe(true);
 		await tab(page, "遊び方");
 		await activate(page, "攻略例をセット");
@@ -595,7 +595,7 @@ async function waitForSurface(page: Page, width: number, height: number) {
 test("landscape preserves the plan, step, controls and tile projection across rotation", async ({ page }) => {
 	await open(page);
 	await hint(page);
-	await transport(page, "1 ステップ →");
+	await transport(page, "1手進む");
 	const note = await text(page, "runNote");
 	expect(note).toContain("Step 1");
 	const initial = page.viewportSize()!;
@@ -634,7 +634,7 @@ test("landscape preserves the plan, step, controls and tile projection across ro
 			expect(await text(page, "target")).toBe("対象 (2, 6)");
 		}
 	}
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
 	expect(await text(page, "runNote")).toContain("Step 2");
 	expect(await text(page, "positions")).toContain("A (3, 3)");
 });
@@ -666,7 +666,7 @@ test("fullscreen follows browser exit and stays usable after a rejected request"
 	});
 	await activate(page, "全画面");
 	await expect.poll(() => text(page, "runNote")).toContain("許可されませんでした");
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
 	expect(await text(page, "runNote")).toContain("Step 1");
 });
 
@@ -677,7 +677,7 @@ test("saved drafts, invalid loads and rewind leave execution isolated", async ({
 	await activate(page, "計画を保存");
 	expect(await text(page, "saveStatus")).toContain("保存しました");
 	await hint(page, true);
-	await transport(page, "1 ステップ →");
+	await transport(page, "1手進む");
 	expect(await text(page, "status")).toContain("Conflict");
 	await tab(page, "命令");
 	await activate(page, "計画を読込");
@@ -695,7 +695,7 @@ test("saved drafts, invalid loads and rewind leave execution isolated", async ({
 	await activate(page, "1つ戻す");
 	expect(await text(page, "runNote")).toContain("Step 0");
 	expect(await text(page, "status")).toBe("一時停止");
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
 	expect(await text(page, "gate")).toContain("開放");
 });
 
@@ -704,7 +704,7 @@ test("repairs a simultaneous collision without losing a separate restart draft",
 }) => {
 	await open(page);
 	await hint(page, true);
-	await transport(page, "1 ステップ →");
+	await transport(page, "1手進む");
 	await add(page, "ステップ数で待機", { 待機するステップ数: "3" });
 	await transport(page, "ここから編集");
 	expect(await text(page, "draftBadge")).toContain("1命令");
@@ -719,7 +719,7 @@ test("repairs a simultaneous collision without losing a separate restart draft",
 	expect(await text(page, "status")).toBe("一時停止");
 	expect(await text(page, "draftBadge")).toContain("2命令");
 	expect(await text(page, "positions")).toBe("A (2, 3) · B (2, 5)");
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
 	expect(await text(page, "positions")).toBe("A (3, 3) · B (2, 4)");
 });
 
@@ -728,8 +728,8 @@ test("seeks to a chosen step and revises only the remaining motion across rotati
 }) => {
 	await open(page);
 	await add(page, "方向へ移動", { 方向: "→ 右", マス数: "2" });
-	await transport(page, "1 ステップ →");
-	await activate(page, "1 ステップ →");
+	await transport(page, "1手進む");
+	await activate(page, "1手進む");
 	await focusText(page, "戻り先のステップ");
 	const target = page.getByRole("textbox", {
 		name: "戻り先のステップ",
@@ -761,11 +761,11 @@ test("seeks to a chosen step and revises only the remaining motion across rotati
 	await activate(page, "上へ1歩");
 	await activate(page, "変更を反映");
 	expect(await text(page, "now")).toBe("Step 1");
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
 	expect(await text(page, "positions")).toContain("A (3, 2)");
 	await activate(page, "1つ戻す");
 	await activate(page, "1つ戻す");
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
 	expect(await text(page, "positions")).toContain("A (3, 3)");
 });
 
@@ -862,7 +862,7 @@ test("restores all five sectors from a fresh profile, including the optional bra
 		}
 		await hint(page);
 		await tab(page, "マップ");
-		const steps = [3, 7, 9, 6, 10][i];
+		const steps = [3, 7, 9, 5, 10][i];
 		await page.evaluate((n) => {
 			for (let j = 0; j < n; j++) window.puzzle.screen.step.activate();
 		}, steps);
@@ -905,8 +905,8 @@ test("resumes an unfinished edit, its conflict, and an independent restart draft
 	await startChapter(page);
 	await enter(page, 0);
 	await hint(page, true);
-	await transport(page, "1 ステップ →");
-	await activate(page, "1 ステップ →");
+	await transport(page, "1手進む");
+	await activate(page, "1手進む");
 	expect(await text(page, "status")).toContain("Conflict");
 	await tab(page, "命令");
 	await activate(page, "待機");
@@ -922,8 +922,8 @@ test("resumes an unfinished edit, its conflict, and an independent restart draft
 	await activate(page, "変更を反映");
 	expect(await text(page, "now")).toBe("Step 1");
 	expect(await text(page, "draftBadge")).toContain("次回用の変更あり");
-	await activate(page, "1 ステップ →");
-	await activate(page, "1 ステップ →");
+	await activate(page, "1手進む");
+	await activate(page, "1手進む");
 	expect(await text(page, "status")).toBe("全員脱出！");
 	await activate(page, "1つ戻す");
 	expect(await text(page, "now")).toBe("Step 2");
@@ -979,7 +979,7 @@ test("continues in memory and warns when browser storage is unavailable", async 
 	await expect(page.getByRole("alert")).toContainText("このタブ");
 	await enter(page, 0);
 	await hint(page);
-	await transport(page, "1 ステップ →");
+	await transport(page, "1手進む");
 	await returnHome(page);
 	await enter(page, 0);
 	expect(await text(page, "now")).toBe("Step 1");
@@ -1021,4 +1021,46 @@ test("uses the floor plan hit zones and protects another tab's save", async ({
 	await expect(
 		page.getByRole("button", { name: "A、ステップ1、右へ1歩", exact: true }),
 	).toHaveCount(1);
+});
+
+test("plans both people on the board, undoes one repeated step and shares the detailed draft", async ({
+	page,
+}) => {
+	await startChapter(page);
+	await enter(page, 0);
+	await expect(
+		page.getByRole("combobox", { name: "追加する命令" }),
+	).toHaveCount(0);
+	for (let i = 0; i < 3; i++) await activate(page, "追加、右へ1歩");
+	await activate(page, "1手消す");
+	await activate(page, "ベニを選ぶ");
+	await activate(page, "追加、待機");
+	await activate(page, "追加、左へ1歩");
+	await activate(page, "追加、左へ1歩");
+	await tab(page, "命令");
+	await expect(
+		page.getByRole("button", { name: "A、ステップ2、右へ1歩", exact: true }),
+	).toHaveCount(1);
+	await expect(
+		page.getByRole("button", { name: "A、ステップ3、空き", exact: true }),
+	).toHaveCount(1);
+	await tab(page, "マップ");
+	const stepBounds = () =>
+		page.evaluate(() => {
+			const { x, y, width, height } = window.puzzle.screen.step.bounds;
+			return { x, y, width, height };
+		});
+	const planned = await stepBounds();
+	await activate(page, "1手進む");
+	expect(await stepBounds()).toEqual(planned);
+	await activate(page, "1手進む");
+	await activate(page, "1手進む");
+	expect(await text(page, "status")).toBe("全員脱出！");
+	await activate(page, "次の区画へ");
+	await expect(
+		page.getByRole("heading", { name: rooms[1].stage.title }),
+	).toHaveCount(1);
+	await activate(page, "S1 を操作");
+	await activate(page, "1手進む");
+	expect(await text(page, "gate")).toContain("開放");
 });

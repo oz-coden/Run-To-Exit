@@ -22,7 +22,9 @@ export class Occupancy {
     if (!this.cells) return;
     const before = this.before.people[slot];
     if (!after.escaped && before.x === after.x && before.y === after.y) return;
-    this.cells.delete(key(before));
+    // A follower processed earlier may already own the vacated cell.
+    const from = key(before);
+    if (this.cells.get(from) === before.id) this.cells.delete(from);
     if (!after.escaped) this.cells.set(key(after), after.id);
   }
   commit(world: World) {

@@ -15,6 +15,7 @@ import {
 	type SceneContext,
 } from "@simpludify/web";
 import { same, type Point, type Stage, type World } from "./model";
+import { blueprint } from "./ui/blueprint";
 export const TILE = 48;
 const tiles = SpriteSheet.grid(
 	new URL("./assets/tiles.svg", import.meta.url).href,
@@ -30,6 +31,7 @@ const peopleSheet = SpriteSheet.grid(
 );
 type Tile = "floor" | "wall" | "s1" | "s2" | "closed" | "open" | "exit";
 export class Board {
+	private readonly size: number;
 	private readonly map: Tilemap<Tile>;
 	private readonly people = new Map<
 		string,
@@ -55,6 +57,10 @@ export class Board {
 	) {
 		this.state = initial;
 		this.cursor = { ...stage.exits[0] };
+		const size = (this.size = stage.rows[0].length <= 9 ? 66 : TILE);
+		const x = (640 - stage.rows[0].length * size) / 2;
+		const y = (448 - stage.rows.length * size) / 2;
+		blueprint(context, stage, size, x, y);
 		this.map = new Tilemap<Tile>({
 			id: "building",
 			sheet: tiles,
@@ -63,10 +69,10 @@ export class Board {
 				stage.rows.length,
 				(x, y) => (stage.rows[y][x] === "#" ? "wall" : "floor"),
 			),
-			tileWidth: TILE,
-			tileHeight: TILE,
-			x: (640 - stage.rows[0].length * TILE) / 2,
-			y: (448 - stage.rows.length * TILE) / 2,
+			tileWidth: size,
+			tileHeight: size,
+			x,
+			y,
 		}).place(context.scene);
 		stage.switches.forEach((s, i) =>
 			this.map.set(s.x, s.y, i === 0 ? "s1" : "s2"),
@@ -80,8 +86,8 @@ export class Board {
 			const position = actor.add(new Transform());
 			const visual = actor.add(
 				new Renderable({
-					width: 46,
-					height: 46,
+					width: size - 2,
+					height: size - 2,
 					source: peopleSheet.get(i),
 					zIndex: 4,
 				}),
@@ -94,7 +100,7 @@ export class Board {
 			const position = actor.add(new Transform());
 			const visual = actor.add(
 				new Renderable({
-					width: 46,
+					width: size - 2,
 					height: 3,
 					color: 0xf0ce8a,
 					visible: false,
@@ -200,16 +206,17 @@ export class Board {
 		const selected = this.state.people.find(
 			(p) => p.id === this.selected && !p.escaped,
 		);
+		const d = this.size - 3;
 		const targets = [...(selected ? [selected] : []), ...cells].slice(0, 4);
 		targets.forEach((p, i) => {
 			if (p.x < 0 || p.y < 0 || p.x >= this.map.width || p.y >= this.map.height)
 				return;
 			const { x: cx, y: cy } = this.map.tileToWorld(p.x, p.y, { center: true });
 			[
-				[cx, cy - 23, 46, 3],
-				[cx, cy + 23, 46, 3],
-				[cx - 23, cy, 3, 46],
-				[cx + 23, cy, 3, 46],
+				[cx, cy - d / 2, d, 3],
+				[cx, cy + d / 2, d, 3],
+				[cx - d / 2, cy, 3, d],
+				[cx + d / 2, cy, 3, d],
 			].forEach(([x, y, w, h], j) => {
 				const o = this.outlines[i * 4 + j];
 				o.position.x = x;
