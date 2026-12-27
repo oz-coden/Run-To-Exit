@@ -19,7 +19,7 @@ import {
 	type resume,
 } from "../progress";
 import type { ProgressStore } from "../storage";
-import { same, type Point, type LogEntry } from "../model";
+import { emptyPlan, same, type Point, type LogEntry } from "../model";
 import { button, colors, heading } from "./widgets";
 import { createHelp } from "./help";
 import { createMapPanel } from "./map-panel";
@@ -44,9 +44,13 @@ export function createScreen(
 	let tab = initial?.editing ? "editor" : "map",
 		layout: ReturnType<typeof layoutFor> = "wide";
 	const effects = createEffects(game, context);
-	const playback: Playback = new Playback(stage, () => editing.draft(), update);
+	const playback = new Playback(
+		stage,
+		initial?.draft ?? { plan: emptyPlan(stage), seed: 0 },
+		update,
+	);
 	const editing = createEditor({
-		initial,
+		selected: initial?.selected,
 		playback,
 		onChange: () => effects.play("add"),
 		onReturn: () => setTab("map"),
@@ -236,13 +240,13 @@ export function createScreen(
 			return;
 		}
 		playback.pause();
-		const keepDraft = !playback.world.cleared || editing.changed;
+		const keepDraft = !playback.world.cleared || playback.draftChanged;
 		if (
 			run ||
-			(keepDraft && Object.values(editing.draft().plan).some((p) => p.length))
+			(keepDraft && Object.values(playback.draft.plan).some((p) => p.length))
 		) {
 			const snapshot: Interruption = {
-				draft: editing.draft(),
+				draft: playback.draft,
 				run: run && {
 					plan: run.plan,
 					seed: run.seed,
@@ -297,10 +301,11 @@ export function createScreen(
 		() => mapPanel.visible && !ui.focusedNode,
 	);
 	function render() {
-		editing.render();
+		const changed = playback.draftChanged;
+		editing.render(changed);
 		for (const n of examples) n.enabled = !playback.editing;
 		best.visible = !!slot.best[id];
-		map.render(editing.changed, editing.draft().plan, editing.selected);
+		map.render(changed, playback.draft.plan, editing.selected);
 	}
 	function select(id: string) {
 		editing.select(id);

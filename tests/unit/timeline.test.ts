@@ -125,7 +125,7 @@ it("keeps delayed signals, executed waits and idle time when replacing an open c
 it("keeps the edit paused and isolated, validates before committing, and repairs a conflict in place", () => {
   const playback = new Playback(
     stage,
-    () => ({ plan: collisionExample, seed: 7 }),
+    { plan: collisionExample, seed: 7 },
     vi.fn(),
   );
   playback.step();
@@ -160,7 +160,7 @@ it("seeks outside the history ring, including idle actors, without intermediate 
   const notify = vi.fn();
   const p = new Playback(
     stage,
-    () => ({ plan: emptyPlan(stage), seed: 12 }),
+    { plan: emptyPlan(stage), seed: 12 },
     notify,
   );
   for (let i = 0; i < 450; i++) p.step();

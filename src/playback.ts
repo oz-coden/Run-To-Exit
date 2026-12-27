@@ -1,10 +1,12 @@
-import { futurePlan, replayTo, reviseRun } from "./timeline";
+import { futurePlan, replayTo, reviseRun, sameProgram } from "./timeline";
+import { commandLimit, type Program } from "./plans";
 import { StepClock } from "@simpludify/simulation";
 import {
 	initialWorld,
 	startRun,
 	stepRun,
 	rewindRun,
+	type Command,
 	type Plan,
 	type Stage,
 	type Run,
@@ -20,18 +22,54 @@ export class Playback {
 	private readonly initial: World;
 	private current: Run | null = null;
 	private revision: Plan | undefined;
+	private restartDraft: Program;
+	constructor(
+		readonly stage: Stage,
+		draft: Program,
+		private readonly notify: (change: PlaybackChange) => void,
+	) {
+		this.initial = initialWorld(stage);
+		this.restartDraft = structuredClone(draft);
+	}
+	get draft() {
+		return this.restartDraft;
+	}
+	get draftChanged() {
+		const run = this.current;
+		if (!run) return false;
+		const { plan, seed } = this.draft;
+		return (
+			seed !== run.seed ||
+			this.stage.people.some(({ id }) => !sameProgram(run.plan[id], plan[id]))
+		);
+	}
 	get editing() {
 		return this.revision;
+	}
+	get editablePlan() {
+		return this.revision ?? this.draft.plan;
+	}
+	canEdit(id: string) {
+		const person = this.world.people.find((p) => p.id === id);
+		return !!person && (!this.revision || !person.escaped);
+	}
+	setCommands(id: string, items: Command[]) {
+		if (!this.canEdit(id)) throw new Error("この人物は編集できません。");
+		if (items.length > commandLimit)
+			throw new Error(`1人につき${commandLimit}命令まで追加できます。`);
+		this.editablePlan[id] = items;
+	}
+	loadDraft(plan: Plan, seed = 0) {
+		if (this.revision) return false;
+		this.restartDraft = { plan: structuredClone(plan), seed };
+		return true;
 	}
 	restore(run: Run | null, speed: number, editing: Plan | null) {
 		this.pause();
 		this.speed = speed;
 		this.current = run;
+		this.revision = editing ?? undefined;
 		this.notify("reset");
-		if (editing) {
-			this.revision = editing;
-			this.notify("editing");
-		}
 	}
 	beginEdit() {
 		if (!this.current || this.world.cleared || this.editing) return;
@@ -42,16 +80,16 @@ export class Playback {
 	}
 	finishEdit(apply: boolean) {
 		if (!this.current || !this.revision) return;
-		if (apply) this.current = reviseRun(this.current, this.revision);
+		if (apply) {
+			// Validate and replay before changing either plan. A separately
+			// edited draft still belongs to the next restart.
+			const next = reviseRun(this.current, this.revision);
+			if (next !== this.current && !this.draftChanged)
+				this.restartDraft = { plan: structuredClone(next.plan), seed: next.seed };
+			this.current = next;
+		}
 		this.revision = undefined;
 		this.notify(apply ? "revised" : "editing");
-	}
-	constructor(
-		readonly stage: Stage,
-		private readonly draft: () => { plan: Plan; seed: number },
-		private readonly notify: (change: PlaybackChange) => void,
-	) {
-		this.initial = initialWorld(stage);
 	}
 	get run() {
 		return this.current;
@@ -73,7 +111,7 @@ export class Playback {
 		this.clock.paused = true;
 	}
 	private start() {
-		const { plan, seed } = this.draft();
+		const { plan, seed } = this.draft;
 		this.current = startRun(this.stage, plan, seed);
 		this.clock.reset();
 		return this.current;

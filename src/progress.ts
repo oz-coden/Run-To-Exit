@@ -16,12 +16,14 @@ import {
   type Run,
   type Stage,
 } from "./model";
-import { commandLimit, planSchema, rulesVersion, stageRevision } from "./plans";
+import {
+  commandLimit,
+  planSchema,
+  rulesVersion,
+  stageRevision,
+  type Program,
+} from "./plans";
 
-export interface Program {
-  plan: Plan;
-  seed: number;
-}
 interface Attempt extends Program {
   step: number;
 }

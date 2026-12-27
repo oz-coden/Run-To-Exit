@@ -10,6 +10,11 @@ import {
 } from "@simpludify/validation";
 import type { Command, Condition, Plan, Stage } from "./model";
 
+export interface Program {
+  plan: Plan;
+  seed: number;
+}
+
 export const commandLimit = 50;
 export const storageKey = "run-to-exit.draft";
 export const rulesVersion = 2;
