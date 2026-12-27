@@ -1,22 +1,29 @@
 import { CanvasColumn, type CanvasNode } from "@simpludify/web";
 import { integerIn } from "@simpludify/validation";
-import { type Direction, type Command, type Point, same } from "../model";
-import { stage } from "../stage";
+import {
+	type Stage,
+	type Direction,
+	type Command,
+	type Point,
+	same,
+} from "../model";
 import { field, choose, label, colors, button } from "./widgets";
 
 export function createCommandForm(
+	stage: Stage,
 	selected: () => string,
 	append: (item: Command) => void,
 	focus: (node: CanvasNode) => void,
 ) {
-	const target = label({ text: "対象 (8, 3)", role: "status" });
+	const exit = stage.exits[0];
+	const target = label({ text: `対象 (${exit.x}, ${exit.y})`, role: "status" });
 	const error = label({ text: "", role: "alert" }, { color: 0xffb2a6 });
 	const kind = choose(
 		"追加する命令",
 		[
 			["move", "方向へ移動"],
 			["go", "座標まで自動移動"],
-			["interact", "設備を操作"],
+			...(stage.switches.length ? [["interact", "設備を操作"] as const] : []),
 			["wait", "ステップ数で待機"],
 			["until", "条件が成立するまで待機"],
 		],
@@ -35,27 +42,33 @@ export function createCommandForm(
 	const maxX = stage.rows[0].length - 1,
 		maxY = stage.rows.length - 1;
 	const moveCount = field("マス数", "1"),
-		x = field("X 座標", "8"),
-		y = field("Y 座標", "3");
+		x = field("X 座標", String(exit.x)),
+		y = field("Y 座標", String(exit.y));
 	const waitCount = field("待機するステップ数", "1"),
-		cx = field("待機対象 X", "4"),
-		cy = field("待機対象 Y", "3");
-	const device = choose(
-		"スイッチ",
-		stage.switches.map(
-			(s) => [s.id, `${s.id.toUpperCase()} · (${s.x}, ${s.y})`] as const,
-		),
-		stage.switches[0].id,
-	);
+		cx = field("待機対象 X", String(Math.floor(maxX / 2))),
+		cy = field("待機対象 Y", String(exit.y));
+	const device = stage.switches.length
+		? choose(
+				"スイッチ",
+				stage.switches.map(
+					(s) => [s.id, `${s.id.toUpperCase()} · (${s.x}, ${s.y})`] as const,
+				),
+				stage.switches[0].id,
+			)
+		: undefined;
 	const condition = choose(
 		"待つ条件",
 		[
-			["open", "ゲートが開く"],
-			["closed", "ゲートが閉じる"],
+			...(stage.doors.length
+				? [
+						["open", "ゲートが開く"] as const,
+						["closed", "ゲートが閉じる"] as const,
+					]
+				: []),
 			["escaped", "もう1人が脱出する"],
 			["at", "もう1人が指定座標に来る"],
 		],
-		"open",
+		stage.doors.length ? "open" : "escaped",
 	);
 	const fields = new Map([
 		[
@@ -79,10 +92,6 @@ export function createCommandForm(
 			),
 		],
 		[
-			"interact",
-			CanvasColumn([label("操作するスイッチ"), device], { gap: 6, shrink: 0 }),
-		],
-		[
 			"wait",
 			CanvasColumn([label("待機するステップ数（1〜100）"), waitCount], {
 				gap: 6,
@@ -90,8 +99,18 @@ export function createCommandForm(
 			}),
 		],
 	]);
+	if (device)
+		fields.set(
+			"interact",
+			CanvasColumn([label("操作するスイッチ"), device], { gap: 6, shrink: 0 }),
+		);
 	const conditionPosition = CanvasColumn(
-		[label("待機対象 X（0〜10）"), cx, label("待機対象 Y（0〜7）"), cy],
+		[
+			label(`待機対象 X（0〜${maxX}）`),
+			cx,
+			label(`待機対象 Y（0〜${maxY}）`),
+			cy,
+		],
 		{ gap: 6, shrink: 0 },
 	);
 	fields.set(
@@ -155,7 +174,7 @@ export function createCommandForm(
 						};
 						break;
 					case "interact":
-						command = { kind: "interact", target: device.value! };
+						command = { kind: "interact", target: device!.value! };
 						break;
 					case "wait":
 						command = { kind: "wait", steps: integer(waitCount, 1, 100) };
@@ -198,7 +217,7 @@ export function createCommandForm(
 		y.value = cy.value = String(point.y);
 		target.setText(`対象 (${point.x}, ${point.y})`);
 		const found = stage.switches.find((s) => same(s, point));
-		if (found) {
+		if (found && device) {
 			kind.value = "interact";
 			device.value = found.id;
 		} else if (!occupied) kind.value = "go";

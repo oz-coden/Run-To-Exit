@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import type { CanvasNode } from "@simpludify/web";
 import { PNG } from "pngjs";
+import { rooms } from "../../src/chapter";
+import { newBook } from "../../src/progress";
 type Puzzle = typeof import("../../src/main");
 declare global {
 	interface Window {
@@ -35,13 +37,43 @@ test.beforeEach(async ({ page }, info) => {
 		}
 	});
 });
+// The original interaction suite exercises room 03. Seed only its two
+// prerequisites, leaving the room's world and all drafts untouched.
 async function open(page: Page) {
+	const book = newBook();
+	for (const [i, { stage, solution }] of rooms.slice(0, 2).entries()) {
+		book.slots[0].best[stage.id] = { plan: solution, step: [3, 7][i], seed: 0 };
+	}
+	await page.goto("./THIRD-PARTY-NOTICES.txt");
+	await page.evaluate(
+		(data) =>
+			new Promise<void>((resolve, reject) => {
+				const pending = indexedDB.open("run-to-exit", 1);
+				pending.onupgradeneeded = () =>
+					pending.result.createObjectStore("progress");
+				pending.onerror = () => reject(pending.error);
+				pending.onsuccess = () => {
+					const tx = pending.result.transaction("progress", "readwrite");
+					tx.objectStore("progress").put(data, "chapter");
+					tx.oncomplete = () => {
+						pending.result.close();
+						resolve();
+					};
+					tx.onabort = () => reject(tx.error);
+				};
+			}),
+		book,
+	);
+	await startChapter(page);
+	await enter(page, 2);
+}
+async function startChapter(page: Page) {
 	await page.clock.install({ time: new Date(0) });
 	await page.clock.pauseAt(new Date(1000));
 	await page.goto("./");
-	await bindScreen(page);
+	await bindFacility(page);
 }
-async function bindScreen(page: Page) {
+async function bindFacility(page: Page) {
 	await page.evaluate(async () => {
 		const manifest = await (
 			await fetch(new URL(".vite/manifest.json", document.baseURI))
@@ -52,8 +84,30 @@ async function bindScreen(page: Page) {
 	});
 	await page.clock.runFor(32);
 	await expect
-		.poll(() => page.evaluate(() => window.puzzle.screen.root.bounds.width))
+		.poll(() => page.evaluate(() => window.puzzle.facility.root.bounds.width))
 		.toBeGreaterThan(0);
+}
+async function enter(page: Page, index: number) {
+	await activate(page, rooms[index].stage.title);
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() => !!window.puzzle.screen && !window.puzzle.screen.root.disposed,
+			),
+		)
+		.toBe(true);
+	await page.clock.runFor(48);
+	const title =
+		(await text(page, "status")) === "続きの編集"
+			? "続きの編集"
+			: rooms[index].stage.title;
+	await expect(
+		page.getByRole("heading", { name: title, exact: true }),
+	).toHaveCount(1);
+}
+async function bindScreen(page: Page) {
+	await bindFacility(page);
+	await enter(page, 2);
 }
 async function text(page: Page, name: keyof Puzzle["screen"]) {
 	return page.evaluate(
@@ -63,7 +117,8 @@ async function text(page: Page, name: keyof Puzzle["screen"]) {
 }
 async function activate(page: Page, name: string) {
 	const point = await page.evaluate(async (name) => {
-		const { screen, game } = window.puzzle;
+		const { game, facility, screen: puzzle } = window.puzzle;
+		const screen = facility.root.disposed ? puzzle : facility;
 		const find = (node: CanvasNode): CanvasNode | undefined =>
 			node.accessibleName === name && node.interactive
 				? node
@@ -76,7 +131,8 @@ async function activate(page: Page, name: string) {
 		void game.viewport;
 		const b = node.bounds,
 			r = game.element.getBoundingClientRect();
-		if (!screen.ui.containsNode(node, b.x + b.width / 2, b.y + b.height / 2)) throw Error(`Canvas control center is clipped: ${name}`);
+		if (!screen.ui.containsNode(node, b.x + b.width / 2, b.y + b.height / 2))
+			throw Error(`Canvas control center is clipped: ${name}`);
 		return {
 			x: r.x + (b.x + b.width / 2) * screen.ui.scale,
 			y: r.y + (b.y + b.height / 2) * screen.ui.scale,
@@ -115,7 +171,8 @@ async function assertTabPaint(page: Page, name: string) {
 }
 async function focusText(page: Page, name: string) {
 	await page.evaluate(async (name) => {
-		const { screen: s, game } = window.puzzle;
+		const { screen,facility, game } = window.puzzle;
+    const s=facility.root.disposed?screen:facility;
 		const walk = (n: CanvasNode): CanvasNode | undefined =>
 			n.accessibleName === name && n.interactive ? n : n.children.map(walk).find(Boolean);
 		const n = walk(s.root);
@@ -758,4 +815,197 @@ test("names each action by actor and absolute step, including repeated moves", a
 	await expect(action("A、ステップ2、下へ1歩")).toHaveText("↓");
 	await tab(page, "遊び方");
 	await expect(action("A、ステップ2、下へ1歩")).toHaveCount(0);
+});
+
+async function returnHome(page: Page, fromClear = false) {
+	await activate(page, fromClear ? "施設図に戻る" : "施設図");
+	await expect
+		.poll(() => page.evaluate(() => !window.puzzle.facility.root.disposed))
+		.toBe(true);
+	await page.clock.runFor(48);
+	await expect(page.getByRole("button", { name: "セーブ管理" })).toHaveCount(1);
+}
+
+test("restores all five sectors from a fresh profile, including the optional branch", async ({
+	page,
+}) => {
+	test.setTimeout(180000);
+	const errors: string[] = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	await startChapter(page);
+	const roomButton = (i: number) =>
+		page.getByRole("button", { name: rooms[i].stage.title, exact: true });
+	await expect(roomButton(0)).toBeEnabled();
+	await expect(roomButton(1)).toBeDisabled();
+	const visit = [0, 1, 2, 4, 3];
+	for (const i of visit) {
+		if (i === 0 || i > 2) await enter(page, i);
+		if (i === 0 || i === 3) {
+			await tab(page, "命令");
+			await expect(
+				page
+					.getByRole("combobox", { name: "追加する命令" })
+					.locator("option", { hasText: "設備を操作" }),
+			).toHaveCount(0);
+		}
+		await hint(page);
+		await tab(page, "マップ");
+		const steps = [3, 7, 9, 6, 10][i];
+		await page.evaluate((n) => {
+			for (let j = 0; j < n; j++) window.puzzle.screen.step.activate();
+		}, steps);
+		await page.clock.runFor(48);
+		expect(await text(page, "status")).toBe("全員脱出！");
+		expect(await text(page, "now")).toBe("Step " + steps);
+		if (i < 2) {
+			await activate(page, "次の区画へ");
+			await expect
+				.poll(() => page.evaluate(() => window.puzzle.screen.now.text))
+				.toBe("Step 0");
+			await page.clock.runFor(48);
+			await expect(
+				page.getByRole("heading", {
+					name: rooms[i + 1].stage.title,
+					exact: true,
+				}),
+			).toHaveCount(1);
+		} else {
+			await returnHome(page, true);
+			await expect(roomButton(3)).toBeEnabled();
+			await expect(roomButton(4)).toBeEnabled();
+			if (i === 4)
+				await expect(page.getByRole("status")).toContainText("章クリア");
+		}
+	}
+	await page.reload();
+	await bindFacility(page);
+	await expect(page.getByRole("status")).toContainText("全区画復旧");
+	await enter(page, 2);
+	await tab(page, "遊び方");
+	await activate(page, "自己ベストをセット");
+	expect(await text(page, "draftBadge")).toContain("2命令");
+	expect(errors).toEqual([]);
+});
+test("resumes an unfinished edit, its conflict, and an independent restart draft after reload", async ({
+	page,
+}) => {
+	await startChapter(page);
+	await enter(page, 0);
+	await hint(page, true);
+	await transport(page, "1 ステップ →");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "status")).toContain("Conflict");
+	await tab(page, "命令");
+	await activate(page, "待機");
+	await transport(page, "ここから編集");
+	await activate(page, "B、ステップ2、左へ1歩");
+	await activate(page, "前に待機");
+	await returnHome(page);
+	await page.reload();
+	await bindFacility(page);
+	await enter(page, 0);
+	expect(await text(page, "status")).toContain("続きの編集");
+	expect(await text(page, "draftBadge")).toMatch(/^B\s+\/\s+2命令/);
+	await activate(page, "変更を反映");
+	expect(await text(page, "now")).toBe("Step 1");
+	expect(await text(page, "draftBadge")).toContain("次回用の変更あり");
+	await activate(page, "1 ステップ →");
+	await activate(page, "1 ステップ →");
+	expect(await text(page, "status")).toBe("全員脱出！");
+	await activate(page, "1つ戻す");
+	expect(await text(page, "now")).toBe("Step 2");
+	await returnHome(page);
+	await enter(page, 0);
+	expect(await text(page, "now")).toBe("Step 2");
+	await activate(page, "1つ戻す");
+	expect(await text(page, "now")).toBe("Step 1");
+});
+test("switches, renames, duplicates and safely removes save slots", async ({
+	page,
+}) => {
+	await startChapter(page);
+	await enter(page, 0);
+	await tab(page, "命令");
+	await activate(page, "右へ1歩");
+	await returnHome(page);
+	await activate(page, "セーブ管理");
+	await focusText(page, "セーブ名");
+	await page.getByRole("textbox", { name: "セーブ名" }).fill("検証用");
+	await activate(page, "名前を変更");
+	await activate(page, "複製");
+	const selector = page.getByRole("combobox", { name: "セーブスロット" });
+	await expect(selector).toHaveValue("1");
+	await expect(selector.locator("option").first()).toContainText("検証用");
+	await activate(page, "新規作成");
+	await expect(selector).toHaveValue("2");
+	await activate(page, "このセーブを削除");
+	await activate(page, "取り消す");
+	await expect(selector).toHaveValue("2");
+	await activate(page, "このセーブを削除");
+	await activate(page, "削除を確定");
+	await expect(selector).toHaveValue("1");
+	await select(page, "セーブスロット", "1. 検証用");
+	await expect(selector).toHaveValue("0");
+	await select(page, "セーブスロット", "2. 検証用 の複製");
+	await expect(selector).toHaveValue("1");
+	await activate(page, "施設図へ戻る");
+	await enter(page, 0);
+	expect(await text(page, "draftBadge")).toContain("1命令");
+});
+test("continues in memory and warns when browser storage is unavailable", async ({
+	page,
+}) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(window, "indexedDB", {
+			get() {
+				throw Error("denied");
+			},
+		}),
+	);
+	await startChapter(page);
+	await expect(page.getByRole("alert")).toContainText("このタブ");
+	await enter(page, 0);
+	await hint(page);
+	await transport(page, "1 ステップ →");
+	await returnHome(page);
+	await enter(page, 0);
+	expect(await text(page, "now")).toBe("Step 1");
+});
+
+test("uses the floor plan hit zones and protects another tab's save", async ({
+	page,
+	context,
+}) => {
+	await startChapter(page);
+	const other = await context.newPage();
+	await startChapter(other);
+	const point = await page.evaluate(() => {
+		const { game } = window.puzzle;
+		const p = game.worldToScreen({ space: "world", x: 117, y: 118 });
+		const r = game.element.getBoundingClientRect();
+		return { x: r.left + p.x, y: r.top + p.y };
+	});
+	if (test.info().project.use.hasTouch)
+		await page.touchscreen.tap(point.x, point.y);
+	else await page.mouse.click(point.x, point.y);
+	await page.clock.runFor(64);
+	await expect(
+		page.getByRole("button", { name: "施設図", exact: true }),
+	).toHaveCount(1);
+	await tab(page, "命令");
+	await activate(page, "右へ1歩");
+	await returnHome(page);
+	await enter(other, 0);
+	await tab(other, "命令");
+	await activate(other, "待機");
+	await returnHome(other);
+	await expect(other.getByRole("alert")).toContainText("別のタブ");
+	await other.close();
+	await page.reload();
+	await bindFacility(page);
+	await enter(page, 0);
+	await tab(page, "命令");
+	await expect(
+		page.getByRole("button", { name: "A、ステップ1、右へ1歩", exact: true }),
+	).toHaveCount(1);
 });

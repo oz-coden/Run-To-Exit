@@ -1,7 +1,7 @@
 import { freeze, type Plan, type Stage } from "./model";
 export const stage: Stage = freeze({
   id: "relay-room-v1",
-  title: "01 / ふたつの合図",
+  title: "03 / ふたつの合図",
   rows: [
     "###########",
     "#....#....#",

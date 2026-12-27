@@ -9,7 +9,6 @@ import {
 	type CanvasNode,
 } from "@simpludify/web";
 import { commandLimit, draftCodec } from "../plans";
-import { stage } from "../stage";
 import {
 	commandText,
 	emptyPlan,
@@ -26,16 +25,18 @@ export function createEditor(options: {
 	select(id: string): void;
 	onEdit(): void;
 	playback: Playback;
+	initial?: { draft: { plan: Plan; seed: number }; selected: string };
 	onChange(): void;
 	onReturn(): void;
 }) {
-	let draft = emptyPlan(stage);
+	const { stage } = options.playback;
+	let draft = options.initial?.draft.plan ?? emptyPlan(stage);
 	let backup: Plan | undefined;
 	const { playback } = options;
-	let selected = stage.people[0].id;
+	let selected = options.initial?.selected ?? stage.people[0].id;
 	let run: Run | null = null;
 	const saves = draftCodec(stage);
-	let seed = 0;
+	let seed = options.initial?.draft.seed ?? 0;
 	let planChanged = false;
 	let highlighted: Mark | null = null;
 	const draftBadge = label("編集中");
@@ -62,7 +63,7 @@ export function createEditor(options: {
 		{ gap: 6, shrink: 0 },
 	);
 	editBar.visible = false;
-	const timeline = createTimeline({
+	const timeline = createTimeline(stage, {
 		program: () => draft,
 		actor: () => selected,
 		select: options.select,
@@ -91,6 +92,7 @@ export function createEditor(options: {
 	}
 
 	const form = createCommandForm(
+		stage,
 		() => selected,
 		(command) => {
 			if (!writable(selected)) throw new Error("脱出済みの人物です。");

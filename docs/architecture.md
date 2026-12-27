@@ -17,7 +17,9 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Cor
 | `src/plans.ts` | 命令のスキーマ、保存形式、ステージと規則の照合 |
 | `src/planning-room.ts` | 二人の編集権限、承認、再接続の検証用管理側 |
 | `src/display.ts` | 利用可能な幅・高さに応じた表示モードの選択 |
-| `src/stage.ts` | オリジナルの地形・設備・人物と検証済み攻略例 |
+| `src/stage.ts`、`src/chapter.ts` | 既存区画の定義、章の進行条件、各区画の導入文・地形・設備・人物・攻略例・失敗例 |
+| `src/progress.ts`、`src/storage.ts` | スロットの管理、成功計画、中断した実行の再現、IndexedDB トランザクション |
+| `src/ui/facility.ts`、`plan-view.ts`、`slot-manager.ts` | 施設図、区画選択とセーブ管理 |
 | `src/board.ts` | Tilemap、SpriteSheet、人物ActorとComponent、補間、PointerEventとScene所有のAction入力 |
 | `src/main.ts` | Game の起動、エラー表示の接続、終了 |
 | `src/timeline.ts` | 行動単位の参照・編集、命令の再構成、履歴の再計算 |
@@ -35,6 +37,14 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Cor
 | `tests/unit` | Nodeでの世界更新検証 |
 | `tests/e2e` | プレイヤーの操作による本番バンドル検証 |
 
+## 章の進行と保存
+
+起動時は `facility` シーンに進む。施設図の描画とタップ判定は同じ座標を使い、一覧のボタンでも区画を選べる。解放判定は選択時と遷移時の両方で検査する。`puzzle` シーンに選択した定義を渡し、初期カーソル、操作できる設備、座標範囲、説明、練習計画を切り替える。01〜03は順番に進み、04・05が分岐する。異なる4区画のクリアで章をクリアする。
+
+IndexedDB `run-to-exit` の `progress` ストアに、版、スロット、選択位置、更新番号をまとめて記録する。書き込み要求の時点で検証済みのコピーを作る。読み書きトランザクション内で更新番号を比較し、他のタブに追い越された場合は書き込みを中止する。利用不可・未対応形式・保存失敗の場合は警告付きのメモリ内動作に切り替える。共有の手動下書きは localStorage に区画ごとに保管し、既存区画のキーと ID を維持する。
+
+成功時には実行した計画とシード、ステップ数を保存する。未クリアの実行は「施設図」で戻るときに別に保存する。中断データには実行用と再実行用の計画、編集途中の残りの命令、選択人物、速度、ステップと衝突の有無を含める。復元時は最大20,000ステップまで無音で再計算し、衝突の再現を確かめてから画面に渡す。ステップ確定の履歴やログを直接保存しない。復元でクリア記録は発生せず、再生は停止状態で始まる。
+
 ## 計画と世界の所有権
 
 編集用 `draft` はプレイヤーが変更できる。`startRun(stage, draft, seed)` はdeep copy/freezeしたステージと計画を持つ新しい実行を生成する。世界の初期状態、最後に確定した状態、成功したステップ履歴、成功/失敗ログを分離する。`advance` は候補にだけ変更を加え、失敗時は受け取った状態そのものを返す。`stepRun` は再生用の Run を更新する。ステージを固定した後、地形と設備の索引を再利用する。移動先はステップ単位で集計し、占有位置の索引は移動と脱出に合わせて更新する。ログは通常と重要イベントのリストに追記し、不変の World と各ログの長さを履歴に記録する。`rewindRun` は古いログの末尾を切り詰める。
@@ -49,7 +59,7 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。Web と Cor
 
 ## Simpludifyとゲーム時間
 
-Gameの `scene('puzzle', setup)` でマップ、Actor、Canvas UI、購読、描画更新を所有する。`await game.run('puzzle')` の成功後に再生操作を有効化する。Worldの初期化と再実行はモデルを交換するため、シーン全体を作り直す必要がない。E2Eは、公開APIの `game.changeScene("puzzle")` でSceneを作り直し、古いUIと入力が解放されることを確認する。
+Gameの `scene('puzzle', setup)` でマップ、Actor、Canvas UI、購読、描画更新を所有する。`await game.run('facility')` の成功後に再生操作を有効化する。Worldの初期化と再実行はモデルを交換するため、シーン全体を作り直す必要がない。E2Eは、公開APIの `game.changeScene("puzzle")` でSceneを作り直し、古いUIと入力が解放されることを確認する。
 
 Scene の onUpdate が StepClock に秒数を渡す。1倍速では0.65秒ごとに1ステップ進む。秒数の蓄積から整数世界ステップを順に要求し、その前後を `Scene.presentationTweens` の公開 `Tween.bind` と `Easing.InOutCubic` で補間する。TweenはBoardの表示進捗だけを書き換え、Worldには触れない。速い手動操作や再実行で補間を置き換える際は旧Tweenをfinishして終端を揃える。Scene破棄時はTweenも解除される。世界更新に実フレーム時間は入らない。ゲームの一時停止はこの要求を止め、描画や命令編集を継続する。エンジン全体をpauseする必要はない。
 

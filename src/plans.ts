@@ -15,7 +15,7 @@ export const storageKey = "run-to-exit.draft";
 export const rulesVersion = 1;
 export const stageRevision = 1;
 
-export function planSchema(stage: Stage) {
+export function planSchema(stage: Stage, limit = commandLimit) {
   const actor = oneOf(...stage.people.map((p) => p.id));
   const target = oneOf(...stage.switches.map((s) => s.id));
   const door = oneOf(...stage.doors.map((d) => d.id));
@@ -53,7 +53,7 @@ export function planSchema(stage: Stage) {
       throw new ValidationError(path + ".kind", "known command");
     return commands[kind as keyof typeof commands](value, path);
   };
-  const program = listOf(command, commandLimit);
+  const program = listOf(command, limit);
   const plan: Decoder<Plan> = fields(
     Object.fromEntries(stage.people.map((p) => [p.id, program])),
   );
@@ -62,6 +62,9 @@ export function planSchema(stage: Stage) {
 
 export function draftCodec(stage: Stage) {
   const { plan } = planSchema(stage);
+  // Keep the original key for existing relay-room drafts.
+  const key =
+    stage.id === "relay-room-v1" ? storageKey : storageKey + "." + stage.id;
   const decode = fields({
     rules: oneOf(rulesVersion),
     stage: oneOf(stage.id),
@@ -77,7 +80,7 @@ export function draftCodec(stage: Stage) {
   });
   return {
     save(storage: SaveStorage, draft: Plan, seed: number) {
-      codec.save(storage, storageKey, {
+      codec.save(storage, key, {
         rules: rulesVersion,
         stage: stage.id,
         revision: stageRevision,
@@ -86,7 +89,7 @@ export function draftCodec(stage: Stage) {
       });
     },
     load(storage: SaveStorage) {
-      return codec.load(storage, storageKey);
+      return codec.load(storage, key);
     },
   };
 }

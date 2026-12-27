@@ -15,9 +15,7 @@ import {
 	type SceneContext,
 } from "@simpludify/web";
 import { same, type Point, type Stage, type World } from "./model";
-export const TILE = 48,
-	OX = 56,
-	OY = 32;
+export const TILE = 48;
 const tiles = SpriteSheet.grid(
 	new URL("./assets/tiles.svg", import.meta.url).href,
 	{
@@ -46,7 +44,7 @@ export class Board {
 	private selected = "A";
 	private progress = 1;
 	private animation?: TweenPlayback;
-	private cursor: Point = { x: 8, y: 3 };
+	private cursor: Point;
 	constructor(
 		private readonly context: SceneContext,
 		private readonly stage: Stage,
@@ -56,6 +54,7 @@ export class Board {
 		canTarget: () => boolean,
 	) {
 		this.state = initial;
+		this.cursor = { ...stage.exits[0] };
 		this.map = new Tilemap<Tile>({
 			id: "building",
 			sheet: tiles,
@@ -66,8 +65,8 @@ export class Board {
 			),
 			tileWidth: TILE,
 			tileHeight: TILE,
-			x: OX,
-			y: OY,
+			x: (640 - stage.rows[0].length * TILE) / 2,
+			y: (448 - stage.rows.length * TILE) / 2,
 		}).place(context.scene);
 		stage.switches.forEach((s, i) =>
 			this.map.set(s.x, s.y, i === 0 ? "s1" : "s2"),
