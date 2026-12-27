@@ -16,6 +16,7 @@ export interface Program {
 }
 
 export const commandLimit = 50;
+export const seedValue = integerIn(0, 0xffff_ffff);
 export const storageKey = "run-to-exit.draft";
 export const rulesVersion = 2;
 export const stageRevision = 1;
@@ -75,7 +76,7 @@ export function draftCodec(stage: Stage) {
     rules: oneOf(1, rulesVersion),
     stage: oneOf(stage.id),
     revision: oneOf(stageRevision),
-    seed: integerIn(0, 0xffff_ffff),
+    seed: seedValue,
     plan,
   });
   const codec = new SaveCodec({

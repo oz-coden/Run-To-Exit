@@ -70,3 +70,14 @@ export function rewindRun(run: Run): boolean {
   run.important.length = frame.importantCount;
   return true;
 }
+
+// Replay only committed steps. A recorded conflict is a separate attempt.
+export function replaySteps(stage: Stage, plan: Plan, seed: number, step: number) {
+  const next = startRun(stage, plan, seed);
+  for (let n = 0; n < step; n++) {
+    stepRun(next);
+    if (next.state.step !== n + 1)
+      throw new Error("過去のステップを再現できません。");
+  }
+  return next;
+}

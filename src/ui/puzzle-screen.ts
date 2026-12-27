@@ -12,12 +12,8 @@ import { Playback, type PlaybackChange } from "../playback";
 import { layoutFor } from "../display";
 import { Board } from "../board";
 import { rooms, type Room } from "../chapter";
-import {
-	recordClear,
-	replayLimit,
-	type Interruption,
-	type resume,
-} from "../progress";
+import { recordClear, recordInterruption } from "../progress";
+import type { resume } from "../interruption";
 import type { ProgressStore } from "../storage";
 import { emptyPlan, same, type Point, type LogEntry } from "../model";
 import { button, colors, heading } from "./widgets";
@@ -229,40 +225,16 @@ export function createScreen(
 		{ align: "center", gap: 3, shrink: 0 },
 	);
 	function leaveRoom(destination?: Room) {
-		const run = playback.world.cleared ? null : playback.run;
-		if (run && run.state.step > replayLimit) {
-			runNote.visible = true;
+		try {
+			if (recordInterruption(slot, playback, editing.selected)) void store.save();
+		} catch (error) {
 			setTab("map");
-			runNote.setText(
-				"中断保存できるのは20000ステップまでです。戻り先を指定して巻き戻してください。",
-			);
+			runNote.visible = true;
+			runNote.setText((error as Error).message);
 			map.controls.scrollTo(0, 10000);
 			return;
 		}
 		playback.pause();
-		const keepDraft = !playback.world.cleared || playback.draftChanged;
-		if (
-			run ||
-			(keepDraft && Object.values(playback.draft.plan).some((p) => p.length))
-		) {
-			const snapshot: Interruption = {
-				draft: playback.draft,
-				run: run && {
-					plan: run.plan,
-					seed: run.seed,
-					step: run.state.step,
-					conflict: !!run.conflict,
-				},
-				editing: playback.editing ?? null,
-				selected: editing.selected,
-				speed: playback.speed,
-			};
-			slot.paused[id] = structuredClone(snapshot);
-			void store.save();
-		} else if (slot.paused[id]) {
-			delete slot.paused[id];
-			void store.save();
-		}
 		navigate(destination);
 	}
 	const title = heading("RUN TO EXIT", 1, {
