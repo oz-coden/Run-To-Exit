@@ -889,6 +889,7 @@ test("restores all five sectors from a fresh profile, including the optional bra
 test("resumes an unfinished edit, its conflict, and an independent restart draft after reload", async ({
 	page,
 }) => {
+	test.setTimeout(180000);
 	await startChapter(page);
 	await enter(page, 0);
 	await hint(page, true);

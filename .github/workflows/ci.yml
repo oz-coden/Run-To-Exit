@@ -12,7 +12,8 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Software WebGL at the desktop resolution runs the full chapter in addition to the editor suite.
+    timeout-minutes: ${{ matrix.project == 'desktop' && 15 || 10 }}
     strategy:
       fail-fast: false
       matrix:
