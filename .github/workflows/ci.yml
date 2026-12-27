@@ -12,8 +12,8 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    # Software WebGL at the desktop resolution runs the full chapter in addition to the editor suite.
-    timeout-minutes: ${{ matrix.project == 'desktop' && 15 || 10 }}
+    # Software WebGL needs time for viewport changes and the full chapter on slower runners.
+    timeout-minutes: ${{ contains(matrix.project, 'canvas2d') && 10 || 15 }}
     strategy:
       fail-fast: false
       matrix:

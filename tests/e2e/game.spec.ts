@@ -470,6 +470,7 @@ test("all 50 commands remain reachable and event pages bound the displayed histo
 test("scene recreation disposes old UI and releases native input and projection", async ({
 	page,
 }) => {
+	test.setTimeout(180000);
 	await open(page);
 	await tab(page, "命令");
 	await add(page, "方向へ移動");
@@ -639,15 +640,26 @@ test("landscape preserves the plan, step, controls and tile projection across ro
 });
 
 test("fullscreen follows browser exit and stays usable after a rejected request", async ({ page }) => {
+	test.setTimeout(180000);
 	await open(page);
 	test.skip(!await page.evaluate(() => document.fullscreenEnabled), "Fullscreen unavailable");
+	// Resizing a software WebGL surface can stall even a single browser
+	// round trip. A changed label alone does not mean the next tap is safe.
+	const settled = () => expect.poll(
+		() => page.evaluate(() => {
+			const button = window.puzzle.screen.fullscreen;
+			return {
+				target: document.fullscreenElement?.id ?? null,
+				label: button.text,
+				enabled: button.enabled,
+			};
+		}),
+		{ timeout: 20000 },
+	);
 	await activate(page, "全画面");
-	await expect.poll(() => page.evaluate(() =>
-		document.fullscreenElement === document.querySelector("#app"),
-	)).toBe(true);
-	await expect.poll(() => text(page, "fullscreen")).toBe("解除");
+	await settled().toEqual({ target: "app", label: "解除", enabled: true });
 	await page.evaluate(() => document.exitFullscreen());
-	await expect.poll(() => text(page, "fullscreen")).toBe("全画面");
+	await settled().toEqual({ target: null, label: "全画面", enabled: true });
 	await page.evaluate(() => {
 		document.querySelector<HTMLElement>("#app")!.requestFullscreen = () =>
 			Promise.reject(new TypeError("permission denied"));
