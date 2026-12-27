@@ -125,7 +125,7 @@ it("keeps delayed signals, executed waits and idle time when replacing an open c
 it("keeps the edit paused and isolated, validates before committing, and repairs a conflict in place", () => {
   const playback = new Playback(
     stage,
-    () => ({ plan: collisionExample, seed: 7 }),
+    { plan: collisionExample, seed: 7 },
     vi.fn(),
   );
   playback.step();
@@ -160,7 +160,7 @@ it("seeks outside the history ring, including idle actors, without intermediate 
   const notify = vi.fn();
   const p = new Playback(
     stage,
-    () => ({ plan: emptyPlan(stage), seed: 12 }),
+    { plan: emptyPlan(stage), seed: 12 },
     notify,
   );
   for (let i = 0; i < 450; i++) p.step();
@@ -207,6 +207,19 @@ it("preserves command boundaries, even when the revised direction matches a comp
   expect(next.logs).toEqual(old.logs);
   expect(next.state.people[0].pc).toBe(1);
   expect(stepRun(next).state.people[0].x).toBe(3);
+});
+
+it("keeps a conflict when the same action is selected again beside a matching command", () => {
+  const down = collisionExample.A[0];
+  const run = startRun(stage, { A: [down, down], B: [up] });
+  stepRun(run);
+  expect(run.conflict?.kind).toBe("same-cell");
+  const edit = futurePlan(run);
+  edit.A = editAction(edit.A, 0, { ...down });
+  const revised = reviseRun(run, edit);
+  expect(revised.conflict?.kind).toBe("same-cell");
+  expect(revised).toBe(run);
+  expect(edit.A).toEqual([down, down]);
 });
 
 it("allows a full detailed command to replace one action in a long wait", () => {

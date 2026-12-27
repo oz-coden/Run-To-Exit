@@ -699,6 +699,24 @@ test("saved drafts, invalid loads and rewind leave execution isolated", async ({
 	expect(await text(page, "gate")).toContain("開放");
 });
 
+test("keeps the failed step when the same direction is chosen again", async ({ page }) => {
+	await open(page);
+	await hint(page, true);
+	// The detailed editor deliberately creates two separate one-step commands.
+	await add(page, "方向へ移動", { 方向: "↓ 下" });
+	expect(await text(page, "draftBadge")).toContain("2命令");
+	await transport(page, "1手進む");
+	const conflict = await text(page, "outcome");
+	expect(conflict).toContain("same-cell");
+	await activate(page, "ここから編集");
+	await activate(page, "A、ステップ1、下へ1歩");
+	await activate(page, "下へ1歩");
+	await activate(page, "変更を反映");
+	expect(await text(page, "draftBadge")).toContain("2命令");
+	expect(await text(page, "status")).toContain("Conflict");
+	expect(await text(page, "outcome")).toBe(conflict);
+});
+
 test("repairs a simultaneous collision without losing a separate restart draft", async ({
 	page,
 }) => {

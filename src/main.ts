@@ -2,7 +2,8 @@ import { Game } from "@simpludify/web";
 import { createScreen } from "./ui/puzzle-screen";
 import { createFacility } from "./ui/facility";
 import { rooms, unlocked, type Room } from "./chapter";
-import { cleared, resume } from "./progress";
+import { cleared } from "./progress";
+import { resume } from "./interruption";
 import { ProgressStore } from "./storage";
 import "./style.css";
 
@@ -46,7 +47,7 @@ async function navigate(room?: Room) {
 		if (room) {
 			if (!unlocked(room, cleared(store.slot))) return;
 			const paused = store.slot.paused[room.stage.id];
-			checkpoint = paused ? resume(room, paused) : undefined;
+			checkpoint = paused ? resume(room.stage, paused) : undefined;
 			selected = room;
 		}
 		await store.flush();

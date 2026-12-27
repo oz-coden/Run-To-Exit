@@ -1,9 +1,8 @@
 import { commandLimit, planSchema } from "./plans";
+import { replaySteps } from "./model/run";
 import { sameCommand } from "./model/commands";
 import {
   directions,
-  startRun,
-  stepRun,
   type Command,
   type Direction,
   type PersonState,
@@ -79,6 +78,10 @@ export function editAction(
   const slot = actionAt(program, at);
   if (!slot) throw new Error("指定した行動がありません。");
   const { index, command, offset } = slot;
+  // Re-selecting the same action must not coalesce separate commands.
+  // Command boundaries identify the failed instruction in the run log.
+  if (!insert && replacement && sameCommand(repeat(command, 1), replacement))
+    return program.slice();
   const rest = (duration(command) ?? 1) - offset - Number(!insert);
   const result = program.slice(0, index);
   if (offset) appendAction(result, repeat(command, offset));
@@ -170,13 +173,7 @@ function prefix(run: Run, p: PersonState) {
 export function replayTo(run: Run, step: number, plan = run.plan) {
   if (!Number.isSafeInteger(step) || step < 0 || step > run.state.step)
     throw new RangeError("確定済みのステップを指定してください。");
-  const next = startRun(run.stage, plan, run.seed);
-  for (let n = 0; n < step; n++) {
-    stepRun(next);
-    if (next.state.step !== n + 1)
-      throw new Error("過去のステップを再現できません。");
-  }
-  return next;
+  return replaySteps(run.stage, plan, run.seed, step);
 }
 
 export function reviseRun(run: Run, future: Plan): Run {
