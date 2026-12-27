@@ -77,8 +77,9 @@ export class Playback {
 		const run = this.current ?? this.start();
 		if (run.conflict || run.state.cleared) return;
 		stepRun(run);
-		const limit = automatic && run.state.step >= 200;
-		if (run.conflict || run.state.cleared || limit) this.pause();
+		const finished = !!run.conflict || run.state.cleared;
+		const limit = automatic && !finished && run.state.step % 200 === 0;
+		if (finished || limit) this.pause();
 		this.notify(limit ? "limit" : "step");
 	}
 }

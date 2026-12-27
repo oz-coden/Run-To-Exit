@@ -20,6 +20,24 @@ type Action =
   | { kind: "edit"; actor: string; program: Command[] }
   | { kind: "ready" };
 
+// A failed close listener must not interrupt work for the other seat.
+function forEachPort(
+  ports: MessageConnection<string>[],
+  visit: (port: MessageConnection<string>) => void,
+) {
+  const errors: unknown[] = [];
+  for (const port of ports) {
+    try {
+      visit(port);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length === 1) throw errors[0];
+  if (errors.length)
+    throw new AggregateError(errors, "Planning room connection failures");
+}
+
 // This is the authority for one attempt. The host, never the payload, assigns seats.
 export function planningRoom(stage: Stage, attempt: string) {
   if (!attempt || stage.people.length !== 2)
@@ -125,11 +143,13 @@ export function planningRoom(stage: Stage, attempt: string) {
       ...result,
     });
     last.set(actor, { request: message.request, text, reply });
-    send(port, reply);
-    if (result.accepted) {
-      for (const client of clients.values())
-        if (client !== port) send(client, snapshot());
-    }
+    if (!result.accepted) return send(port, reply);
+    const recipients = [port];
+    for (const client of clients.values())
+      if (client !== port) recipients.push(client);
+    forEachPort(recipients, (client) =>
+      send(client, client === port ? reply : snapshot()),
+    );
   }
   return {
     connect(actor: string, port: MessageConnection<string>) {
@@ -154,9 +174,10 @@ export function planningRoom(stage: Stage, attempt: string) {
     },
     dispose() {
       disposed = true;
-      for (const port of [...clients.values()]) port.close();
+      const ports = [...clients.values()];
       clients.clear();
       last.clear();
+      forEachPort(ports, (port) => port.close());
     },
   };
 }

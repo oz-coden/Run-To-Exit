@@ -174,7 +174,7 @@ export function createScreen(
 		render();
 		if (change === "limit")
 			runNote.setText(
-				"200ステップに到達して一時停止。1ステップ操作は続けられます。",
+				`${playback.world.step}ステップで一時停止。「再開」または「1ステップ」で続けられます。`,
 			);
 	}
 	board.select(editing.selected);

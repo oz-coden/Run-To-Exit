@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { emptyPlan } from "../../src/model";
 import { Playback } from "../../src/playback";
-import { stage, collisionExample } from "../../src/stage";
+import { stage, collisionExample, solution } from "../../src/stage";
 
 it("owns pacing, pauses on conflict and rewinds before resuming", () => {
   const notify = vi.fn();
@@ -47,4 +47,66 @@ it("discards elapsed time on restart and only caps automatic playback", () => {
   playback.rewind();
   expect(playback.world.step).toBe(200);
   expect(playback.paused).toBe(true);
+});
+
+it("resumes between automatic checkpoints and pauses again after rewinding across one", () => {
+  const notify = vi.fn();
+  const playback = new Playback(
+    stage,
+    () => ({ plan: emptyPlan(stage), seed: 0 }),
+    notify,
+  );
+  playback.restart();
+  for (let i = 0; i < 200; i++) playback.advance(0.65);
+  playback.toggle();
+  for (let i = 0; i < 199; i++) playback.advance(0.65);
+  expect(playback.world.step).toBe(399);
+  expect(playback.paused).toBe(false);
+  playback.advance(0.65);
+  expect(playback.world.step).toBe(400);
+  expect(playback.paused).toBe(true);
+  expect(notify).toHaveBeenLastCalledWith("limit");
+  playback.rewind();
+  playback.toggle();
+  playback.advance(0.65);
+  expect(playback.world.step).toBe(400);
+  expect(playback.paused).toBe(true);
+  expect(notify).toHaveBeenLastCalledWith("limit");
+});
+
+it("reports a clear on step 200 instead of a checkpoint pause", () => {
+  const plan = emptyPlan(stage);
+  for (const id of Object.keys(solution))
+    plan[id] = [
+      { kind: "wait", steps: 100 },
+      { kind: "wait", steps: 91 },
+      ...solution[id],
+    ];
+  const notify = vi.fn();
+  const playback = new Playback(stage, () => ({ plan, seed: 0 }), notify);
+  playback.restart();
+  for (let i = 0; i < 200; i++) playback.advance(0.65);
+  expect(playback.world).toMatchObject({ step: 200, cleared: true });
+  expect(playback.paused).toBe(true);
+  expect(notify).toHaveBeenLastCalledWith("step");
+});
+
+it("reports a conflict after resuming from a checkpoint", () => {
+  const plan = emptyPlan(stage);
+  for (const id of Object.keys(collisionExample))
+    plan[id] = [
+      { kind: "wait", steps: 100 },
+      { kind: "wait", steps: 100 },
+      ...collisionExample[id],
+    ];
+  const notify = vi.fn();
+  const playback = new Playback(stage, () => ({ plan, seed: 0 }), notify);
+  playback.restart();
+  for (let i = 0; i < 200; i++) playback.advance(0.65);
+  playback.toggle();
+  playback.advance(0.65);
+  expect(playback.run?.conflict?.step).toBe(201);
+  expect(playback.world.step).toBe(200);
+  expect(playback.paused).toBe(true);
+  expect(notify).toHaveBeenLastCalledWith("step");
 });
