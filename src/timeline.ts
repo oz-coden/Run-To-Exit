@@ -79,6 +79,10 @@ export function editAction(
   const slot = actionAt(program, at);
   if (!slot) throw new Error("指定した行動がありません。");
   const { index, command, offset } = slot;
+  // Re-selecting the same action must not coalesce separate commands.
+  // Command boundaries identify the failed instruction in the run log.
+  if (!insert && replacement && sameCommand(repeat(command, 1), replacement))
+    return program.slice();
   const rest = (duration(command) ?? 1) - offset - Number(!insert);
   const result = program.slice(0, index);
   if (offset) appendAction(result, repeat(command, offset));

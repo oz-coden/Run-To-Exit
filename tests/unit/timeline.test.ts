@@ -209,6 +209,19 @@ it("preserves command boundaries, even when the revised direction matches a comp
   expect(stepRun(next).state.people[0].x).toBe(3);
 });
 
+it("keeps a conflict when the same action is selected again beside a matching command", () => {
+  const down = collisionExample.A[0];
+  const run = startRun(stage, { A: [down, down], B: [up] });
+  stepRun(run);
+  expect(run.conflict?.kind).toBe("same-cell");
+  const edit = futurePlan(run);
+  edit.A = editAction(edit.A, 0, { ...down });
+  const revised = reviseRun(run, edit);
+  expect(revised.conflict?.kind).toBe("same-cell");
+  expect(revised).toBe(run);
+  expect(edit.A).toEqual([down, down]);
+});
+
 it("allows a full detailed command to replace one action in a long wait", () => {
   const old = route({ A: [wait(10)] }, 4);
   const edit = futurePlan(old);
