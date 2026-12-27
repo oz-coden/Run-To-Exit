@@ -11,7 +11,14 @@ import { createEffects, playbackCue } from "../audio/effects";
 import { Playback, type PlaybackChange } from "../playback";
 import { layoutFor } from "../display";
 import { Board } from "../board";
-import { stage } from "../stage";
+import { rooms, type Room } from "../chapter";
+import {
+	recordClear,
+	replayLimit,
+	type Interruption,
+	type resume,
+} from "../progress";
+import type { ProgressStore } from "../storage";
 import { same, type Point, type LogEntry } from "../model";
 import { button, colors, heading } from "./widgets";
 import { createHelp } from "./help";
@@ -23,12 +30,22 @@ export function createScreen(
 	game: Game,
 	context: SceneContext,
 	surface: HTMLElement,
+	room: Room,
+	store: ProgressStore,
+	navigate: (room?: Room) => void,
+	initial?: ReturnType<typeof resume>,
 ) {
-	let tab = "map",
+	const { stage } = room;
+	const id = stage.id;
+	const slot = store.slot;
+	const children = rooms.filter((r) => r.requires.includes(id));
+	const following = children.length === 1 ? children[0] : undefined;
+	let tab = initial?.editing ? "editor" : "map",
 		layout: ReturnType<typeof layoutFor> = "wide";
 	const effects = createEffects(game, context);
 	const playback: Playback = new Playback(stage, () => editing.draft(), update);
 	const editing = createEditor({
+		initial,
 		playback,
 		onChange: () => effects.play("add"),
 		onReturn: () => setTab("map"),
@@ -39,9 +56,20 @@ export function createScreen(
 		onEdit: render,
 	});
 
-	const map = createMapPanel(playback, () => setTab("editor"));
+	const map = createMapPanel(
+		playback,
+		() => setTab("editor"),
+		room.hint,
+		() => leaveRoom(following),
+		following ? "次の区画へ" : "施設図に戻る",
+	);
 	const log = createLogs(focusLog);
-	const { help, volume, examples } = createHelp(editing.load, effects);
+	const { help, volume, examples, best } = createHelp(
+		room,
+		editing.load,
+		() => slot.best[id],
+		effects,
+	);
 	const { editor } = editing.nodes;
 	const { logs } = log.nodes;
 	const { titleRow, hint } = map;
@@ -74,12 +102,14 @@ export function createScreen(
 			gap: singleLine ? 12 : 6,
 		});
 		brand.setStyle({
-			width: singleLine ? (landscape ? 144 : 265) : "100%",
-			direction: landscape ? "column" : "row",
-			align: landscape ? "start" : "center",
+			width: singleLine ? (landscape ? 132 : 326) : "100%",
+			direction: "row",
+			align: "center",
 			gap: landscape ? 2 : 8,
 		});
 		brandMark.visible = !landscape;
+		title.visible = !landscape;
+		status.setStyle({ fontSize: landscape ? 11 : 13 });
 		nav.setStyle({ grow: singleLine ? 1 : 0, width: singleLine ? 0 : "100%" });
 		titleRow.visible = hint.visible = !landscape && !short;
 		region.setStyle({ minHeight: short ? "45%" : 100 });
@@ -144,14 +174,52 @@ export function createScreen(
 		),
 		{ align: "center", gap: 3, shrink: 0 },
 	);
-	const brand = CanvasRow(
-		[
-			brandMark,
-			heading("RUN TO EXIT", 1, { color: colors.mint, fontSize: 20, grow: 1 }),
-			status,
-		],
-		{ shrink: 0 },
-	);
+	function leaveRoom(destination?: Room) {
+		const run = playback.world.cleared ? null : playback.run;
+		if (run && run.state.step > replayLimit) {
+			runNote.setText(
+				"中断保存できるのは20000ステップまでです。戻り先を指定して巻き戻してください。",
+			);
+			map.controls.scrollTo(0, 10000);
+			return;
+		}
+		playback.pause();
+		const keepDraft = !playback.world.cleared || editing.changed;
+		if (
+			run ||
+			(keepDraft && Object.values(editing.draft().plan).some((p) => p.length))
+		) {
+			const snapshot: Interruption = {
+				draft: editing.draft(),
+				run: run && {
+					plan: run.plan,
+					seed: run.seed,
+					step: run.state.step,
+					conflict: !!run.conflict,
+				},
+				editing: playback.editing ?? null,
+				selected: editing.selected,
+				speed: playback.speed,
+			};
+			slot.paused[id] = structuredClone(snapshot);
+			void store.save();
+		} else if (slot.paused[id]) {
+			delete slot.paused[id];
+			void store.save();
+		}
+		navigate(destination);
+	}
+	const title = heading("RUN TO EXIT", 1, {
+		color: colors.mint,
+		fontSize: 18,
+		grow: 1,
+	});
+	const leave = button("施設図", () => leaveRoom(), {
+		fontSize: 13,
+		padding: 5,
+		minWidth: 50,
+	});
+	const brand = CanvasRow([brandMark, title, leave, status], { shrink: 0 });
 	const nav = CanvasRow([...tabs, fullscreen], { gap: 5, shrink: 0 });
 	const bar = CanvasRow([brand, nav], { shrink: 0, align: "center" });
 	const root = CanvasColumn([bar, content], {
@@ -173,6 +241,7 @@ export function createScreen(
 	function render() {
 		editing.render();
 		for (const n of examples) n.enabled = !playback.editing;
+		best.visible = !!slot.best[id];
 		map.render(editing.changed, editing.draft().plan);
 	}
 	function select(id: string) {
@@ -213,6 +282,13 @@ export function createScreen(
 
 	function update(change: PlaybackChange) {
 		editing.sync(change);
+		if (change === "step" && playback.run?.state.cleared) {
+			recordClear(slot, playback.run);
+			void store.save().then(() => {
+				if (!context.signal.aborted && store.warning)
+					runNote.setText(store.warning);
+			});
+		}
 		if (playback.run)
 			effects.play(playbackCue(change, playback.run, playback.paused));
 		if (change !== "controls" && change !== "editing") {
@@ -239,6 +315,12 @@ export function createScreen(
 	board.focus();
 	render();
 	log.render(null, true);
+	if (initial) {
+		map.nodes.speed.value = map.nodes.speed.options.find(
+			(item) => Number(item.value) === initial.speed,
+		)?.value;
+		playback.restore(initial.run, initial.speed, initial.editing);
+	}
 	responsive();
 	context.onDeactivate(() => playback.pause());
 	context.onDispose(

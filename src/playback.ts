@@ -12,13 +12,7 @@ import {
 } from "./model";
 
 export type PlaybackChange =
-	| "reset"
-	| "rewind"
-	| "controls"
-	| "editing"
-	| "revised"
-	| "step"
-	| "limit";
+	"reset" | "rewind" | "controls" | "editing" | "revised" | "step" | "limit";
 
 /** Own the live clock and the selected attempt independently of Canvas. */
 export class Playback {
@@ -28,6 +22,16 @@ export class Playback {
 	private revision: Plan | undefined;
 	get editing() {
 		return this.revision;
+	}
+	restore(run: Run | null, speed: number, editing: Plan | null) {
+		this.pause();
+		this.speed = speed;
+		this.current = run;
+		this.notify("reset");
+		if (editing) {
+			this.revision = editing;
+			this.notify("editing");
+		}
 	}
 	beginEdit() {
 		if (!this.current || this.world.cleared || this.editing) return;
@@ -43,7 +47,7 @@ export class Playback {
 		this.notify(apply ? "revised" : "editing");
 	}
 	constructor(
-		private readonly stage: Stage,
+		readonly stage: Stage,
 		private readonly draft: () => { plan: Plan; seed: number },
 		private readonly notify: (change: PlaybackChange) => void,
 	) {

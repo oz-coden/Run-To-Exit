@@ -1,7 +1,6 @@
 import { CanvasColumn, CanvasRow, type CanvasStyle } from "@simpludify/web";
-import { commandText, type Command, type Plan } from "../model";
+import { type Stage, commandText, type Command, type Plan } from "../model";
 import { actionAt, editAction, appendAction } from "../timeline";
-import { stage } from "../stage";
 import { button, colors, label } from "./widgets";
 
 const arrows = { left: "←", up: "↑", down: "↓", right: "→" } as const;
@@ -13,7 +12,8 @@ const directionNames = {
 } as const;
 function stepName(command: Command) {
 	// Repeated commands occupy multiple slots. Each slot edits a single action.
-	if (command.kind === "move") return `${directionNames[command.direction]}へ1歩`;
+	if (command.kind === "move")
+		return `${directionNames[command.direction]}へ1歩`;
 	if (command.kind === "wait") return "1ステップ待機";
 	return commandText(command);
 }
@@ -42,14 +42,17 @@ const compact: CanvasStyle = {
 const flex: CanvasStyle = { ...compact, width: 0, grow: 1 };
 
 // Fixed viewport. The number of Canvas controls does not depend on program length.
-export function createTimeline(opts: {
-	program: () => Plan;
-	actor: () => string;
-	select: (id: string) => void;
-	writable: (id: string) => boolean;
-	update: (items: Command[]) => void;
-	choice: (step: number | null) => void;
-}) {
+export function createTimeline(
+	stage: Stage,
+	opts: {
+		program: () => Plan;
+		actor: () => string;
+		select: (id: string) => void;
+		writable: (id: string) => boolean;
+		update: (items: Command[]) => void;
+		choice: (step: number | null) => void;
+	},
+) {
 	let offset = 0;
 	let selected: number | null = null;
 	let base = 0;

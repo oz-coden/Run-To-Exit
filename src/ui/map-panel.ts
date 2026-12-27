@@ -4,7 +4,6 @@ import {
 	CanvasRow,
 	CanvasScroll,
 } from "@simpludify/web";
-import { stage } from "../stage";
 import { commandText, type Run, type Plan } from "../model";
 import type { Playback } from "../playback";
 import { button, label, colors, choose, heading, field } from "./widgets";
@@ -31,7 +30,14 @@ function nextAction(
 	return commandText(command);
 }
 
-export function createMapPanel(playback: Playback, openEditor: () => void) {
+export function createMapPanel(
+	playback: Playback,
+	openEditor: () => void,
+	introduction: string,
+	finish: () => void,
+	destination: string,
+) {
+	const stage = playback.stage;
 	const status = label(
 		{ text: "計画中", role: "status" },
 		{ fontSize: 13, color: colors.text },
@@ -106,7 +112,7 @@ export function createMapPanel(playback: Playback, openEditor: () => void) {
 		pointerEvents: "none",
 	});
 	const stageTitle = heading(stage.title, 2, { fontSize: 18, grow: 1 });
-	const hint = label("● A と ▲ B を出口へ。設備を試して通り道を探そう。");
+	const hint = label(introduction);
 	const titleRow = CanvasRow([stageTitle, now], {
 		align: "center",
 		shrink: 0,
@@ -126,7 +132,12 @@ export function createMapPanel(playback: Playback, openEditor: () => void) {
 		align: "center",
 		shrink: 0,
 	});
-	const settings = CanvasRow([rates, edit, seekRow], {
+	const next = button(destination, finish, {
+		background: colors.mint,
+		color: colors.ink,
+		grow: 1,
+	});
+	const settings = CanvasRow([rates, edit, next, seekRow], {
 		gap: 6,
 		shrink: 0,
 		wrap: true,
@@ -179,6 +190,7 @@ export function createMapPanel(playback: Playback, openEditor: () => void) {
 		play.enabled = step.enabled = !locked && !c && !state.cleared;
 		restart.enabled = !locked;
 		edit.visible = !state.cleared;
+		next.visible = state.cleared;
 		edit.setText(!run ? "命令を組む" : locked ? "編集画面へ" : "ここから編集");
 		seekRow.visible = paused && !locked && state.step > 0;
 		play.setText(!paused ? "Ⅱ 一時停止" : run ? "▶ 再開" : "▶ 再生開始");
@@ -188,7 +200,8 @@ export function createMapPanel(playback: Playback, openEditor: () => void) {
 				.join(" · "),
 		);
 		const door = state.doors[0];
-		gate.setText(door.open ? "ゲート開放" : "ゲート閉鎖");
+		gate.visible = !!door;
+		if (door) gate.setText(door.open ? "ゲート開放" : "ゲート閉鎖");
 		marker.setText(
 			state.cleared ? `Step ${state.step}` : `次の Step ${state.step + 1}`,
 		);

@@ -1,5 +1,4 @@
 import { CanvasColumn, type CanvasNode } from "@simpludify/web";
-import { stage } from "../stage";
 import { commandText, type Run, type Plan } from "../model";
 import { label, button, colors } from "./widgets";
 
@@ -34,7 +33,7 @@ export function createExecutionPlan(
 			snapshotPlan = run?.plan;
 			if (!run) snapshot.add(label("再生開始時に計画を固定します。"));
 			else
-				for (const person of stage.people) {
+				for (const person of run.stage.people) {
 					const rows: CanvasNode[] = [];
 					snapshotRows.set(person.id, rows);
 					snapshot.add(label(`${person.id} ${person.name}`));
