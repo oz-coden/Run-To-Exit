@@ -12,6 +12,7 @@ import { editCommands, type Mark } from "./command-editor";
 import { showHelp } from "./help";
 import { showLogs } from "./log-panel";
 import { createTimeline } from "./timeline";
+import { renderGoalButton, renderRewards, showGoals } from "./stars";
 import {
 	$,
 	btn,
@@ -51,6 +52,7 @@ export function createScreen(
 		initial?.draft ?? { plan: emptyPlan(stage), seed: 0 },
 		update,
 	);
+	renderGoalButton(slot, room);
 	let target: Point | undefined, mark: Mark | undefined;
 	const timeline = createTimeline(
 		p,
@@ -168,13 +170,15 @@ export function createScreen(
 				: "";
 		if (outcome.textContent !== result) outcome.textContent = result;
 		btn("step").disabled = !p.paused;
-		$("detailLabel").textContent = live ? "実行中の命令" : "詳細な命令";
+		$("detailLabel").textContent = live ? "実行中の" : "詳細な";
 	}
 	function update(change: PlaybackChange) {
 		syncClock();
 		const focused = document.activeElement;
+		if (!p.world.cleared) $("rewards").hidden = true;
 		if (change === "step" && p.run?.state.cleared) {
-			recordClear(slot, p.run);
+			const before = recordClear(slot, p.run);
+			renderRewards(slot, room, before);
 			recordInterruption(slot, p, timeline.selected);
 			void store.save().then(() => {
 				if (!signal.aborted) showStorage(store.warning);
@@ -210,6 +214,14 @@ export function createScreen(
 	}
 
 	click("home", () => leave(), signal);
+	click(
+		"goals",
+		() => {
+			pause();
+			showGoals(slot, room);
+		},
+		signal,
+	);
 	click(
 		"log",
 		() => {

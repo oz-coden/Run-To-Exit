@@ -24,6 +24,8 @@ const paths: Record<string, string> = {
 	log: "M3 12a9 9 0 1 0 9-9M3 5v6h6m3-3v5l3 2",
 	rewind: "M19 5 9 12l10 7ZM5 5v14",
 	list: "M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1",
+	star: "m12 2 3.1 6.35 7 .99-5.05 4.95 1.18 6.97L12 18l-6.23 3.26 1.18-6.97L1.9 9.34l7-.99Z",
+	exit: "M14 8V3H3v18h11v-5M9 12h13m-4-4 4 4-4 4",
 };
 export function icon(name: string) {
 	const fill = ["play", "pause", "step", "rewind"].includes(name)

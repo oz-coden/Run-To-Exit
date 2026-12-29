@@ -155,6 +155,96 @@ async function point(page: Page, x: number, y: number) {
 const right = '[data-dir="right"]';
 const left = '[data-dir="left"]';
 
+test("awards stars across clears, pauses for goals and keeps the fastest plan", async ({
+	page,
+}) => {
+	await startChapter(page);
+	const goals = page.locator("#goals");
+	await expect(goals).toHaveAccessibleName("第1章の目標、星15個中0個獲得");
+	await press(page, "#goals");
+	await expect(page.locator(".roomGoals")).toHaveCount(1);
+	await expect(page.locator(".lockedGoal")).toHaveCount(4);
+	await press(page, "#close");
+	await enter(page, 0);
+	await example(page);
+	await press(page, "#start");
+	await press(page, "#goals");
+	await expect(page.locator("#phase")).toHaveText("一時停止");
+	await expect(page.locator("#modalBody")).toContainText(rooms[0].challenge);
+	await press(page, "#close");
+	await step(page, 3);
+	await expect(page.locator("#rewards .fresh")).toHaveCount(2);
+	await press(page, "#rewind");
+	await expect(page.locator("#rewards")).toBeHidden();
+	await step(page);
+	await expect(page.locator("#rewards .fresh")).toHaveCount(0);
+	await home(page);
+	await expect(page.locator("#levels button:nth-child(2)")).toBeEnabled();
+	await enter(page, 0);
+	for (const key of ["#wait", "#wait", right, right, "#b .person", left, left])
+		await press(page, key);
+	await step(page, 4);
+	await expect(page.locator("#rewards .fresh")).toHaveText([/ベニが先に脱出/]);
+	await expect(page.locator("#outcome")).toHaveText("ベスト 3手");
+	await expect(goals).toHaveAccessibleName("区画の目標、星3個中3個獲得");
+	await home(page);
+	await page.reload();
+	await bindFacility(page);
+	await expect(goals).toHaveAccessibleName("第1章の目標、星15個中3個獲得");
+	await expect(page.locator("#levels .star.earned")).toHaveCount(3);
+});
+
+test("shows the gold exit for the last star only in the completed save", async ({
+	page,
+}) => {
+	const book = newBook();
+	const slot = book.slots[0];
+	for (const { stage, solution, target } of rooms) {
+		slot.best[stage.id] = { plan: solution, seed: 0, step: target };
+		slot.challenges[stage.id] = true;
+	}
+	slot.best[rooms[4].stage.id].plan = {
+		A: [
+			{ kind: "interact", target: "s1" },
+			{ kind: "wait", steps: 1 },
+			{ kind: "move", direction: "left", count: 6 },
+		],
+		B: [
+			{ kind: "wait", steps: 3 },
+			{ kind: "move", direction: "left", count: 4 },
+		],
+	};
+	slot.challenges[rooms[0].stage.id] = false;
+	await seedBook(page, book);
+	await startChapter(page);
+	await expect(page.locator(".goldExit")).toHaveCount(0);
+	await press(page, "#settings");
+	await page.locator("#font").selectOption("125%");
+	await press(page, "#close");
+	await enter(page, 0);
+	for (const key of ["#wait", right, right, "#b .person", left, left])
+		await press(page, key);
+	await step(page, 3);
+	await expect(page.locator("#rewards .goldExit")).toBeVisible();
+	await home(page);
+	await expect(page.locator("#goals .goldExit")).toBeVisible();
+	await press(page, "#goals");
+	await expect(page.locator(".roomGoals .earned")).toHaveCount(15);
+	await expect(page.locator(".allStars")).toBeVisible();
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= innerWidth,
+		),
+	).toBe(true);
+	await press(page, "#close");
+	await press(page, "#home");
+	await expect(page.locator("#stats")).toContainText("星 15 個");
+	await press(page, "#create");
+	await expect(page.locator("#stats")).toContainText("星 0 個");
+	await press(page, "#close");
+	await expect(page.locator(".goldExit")).toHaveCount(0);
+});
+
 test("builds a plan through native inputs and clears the original stage", async ({
 	page,
 }) => {

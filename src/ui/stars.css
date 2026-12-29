@@ -1,0 +1,202 @@
+:root {
+	--gold: #ffcf75;
+}
+#goals,
+.starBand,
+.goldExit,
+.star,
+.allStars {
+	display: inline-flex;
+	align-items: center;
+}
+#goals {
+	flex: none;
+	min-height: 40px;
+	gap: 0.45em;
+	padding: 0 0.68em;
+	font-size: 0.88rem;
+	color: #f6ddb1;
+	font-variant-numeric: tabular-nums;
+	border: 1px solid #9c814c59;
+	background: #ffcf7509;
+}
+#goals:hover {
+	background: #ffcf751a;
+	border-color: #9c814c;
+}
+[data-view="facility"] .panelhead {
+	margin-bottom: 0.45rem;
+}
+[data-view="puzzle"] #goals {
+	margin-right: auto;
+	margin-left: 0.25em;
+}
+.starBand {
+	gap: 0.15em;
+}
+.star {
+	flex: none;
+	color: #88a2ad;
+}
+.star.earned,
+.checklist .fresh small {
+	color: var(--gold);
+}
+.star.earned svg {
+	fill: currentColor;
+}
+.star svg {
+	width: 1.1em;
+	height: 1.1em;
+}
+#levels small {
+	display: flex;
+	align-items: center;
+	gap: 0.7em;
+	font-variant-numeric: tabular-nums;
+}
+#levels .starBand {
+	font-size: 0.8rem;
+}
+.goldExit {
+	flex: none;
+	white-space: nowrap;
+	gap: 0.32em;
+	border-radius: 4px;
+	outline: 1px solid #142623;
+	outline-offset: -3px;
+	padding: 0.38em 0.55em;
+	background: var(--gold);
+	color: #142623;
+	font:
+		800 0.8rem / 1 system-ui,
+		sans-serif;
+	letter-spacing: 0.055em;
+}
+.goldExit svg {
+	stroke-width: 2.5;
+}
+.allStars,
+#rewards h3 {
+	gap: 0.65em;
+	color: var(--gold);
+	font-size: 1rem;
+	font-weight: 650;
+}
+.allStars {
+	flex-wrap: wrap;
+	margin-bottom: 0.85rem;
+}
+.roomGoals,
+#rewards {
+	padding: 0.8rem 1rem;
+	margin-top: 0.8rem;
+	background: #0d1e26;
+	border-radius: 10px;
+	border: 1px solid var(--line);
+}
+#rewards h3,
+#modalBody .roomGoals h3 {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	margin: 0 0 0.4rem;
+}
+#modalBody .roomGoals h3 {
+	justify-content: space-between;
+	gap: 0.35rem;
+}
+#modalBody .lockedGoal {
+	margin: 0.9rem 0 0;
+	color: var(--muted);
+}
+.checklist {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	line-height: 1.45;
+	font-size: 0.91rem;
+}
+.checklist li {
+	display: grid;
+	align-items: center;
+	grid-template-columns: auto 1fr auto;
+	gap: 0.6em;
+	padding: 0.42em 0;
+}
+.checklist li + li {
+	border-top: 1px solid #a9d5de19;
+}
+.checklist small,
+.roomGoals small {
+	color: var(--muted);
+	font-size: 0.79rem;
+	font-weight: 500;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.checklist .fresh .star {
+		animation: award 430ms ease-out both;
+	}
+	.checklist .fresh:nth-child(2) .star {
+		animation-delay: 85ms;
+	}
+	.checklist .fresh:nth-child(3) .star {
+		animation-delay: 170ms;
+	}
+	@keyframes award {
+		from {
+			transform: scale(0.75);
+		}
+		45% {
+			transform: scale(1.35);
+		}
+		to {
+			transform: scale(1);
+		}
+	}
+}
+@container (max-width: 24rem) {
+	.goalLabel {
+		display: none;
+	}
+	#goals {
+		padding-inline: 0.48em;
+	}
+	#levels small:has(.starBand) {
+		flex-direction: column-reverse;
+		align-items: end;
+		gap: 2px;
+		font-size: 0.75rem;
+	}
+}
+@container (max-width: 19rem) {
+	#detail svg {
+		display: none;
+	}
+	#goals {
+		font-size: 0.8rem;
+		margin-left: 0;
+	}
+	#rewards {
+		padding: 0.6rem 0.72rem;
+	}
+	.panelhead {
+		flex-wrap: wrap;
+	}
+}
+@container (max-width: 17rem) {
+	#detailLabel {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	#goals .goldExit svg {
+		display: none;
+	}
+	#goals:has(.goldExit) {
+		gap: 0.28em;
+		padding-inline: 0.35em;
+	}
+}

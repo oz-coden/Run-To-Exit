@@ -1,4 +1,10 @@
-import { freeze, type Command, type Plan, type Stage } from "./model";
+import {
+  freeze,
+  type Command,
+  type LogEntry,
+  type Plan,
+  type Stage,
+} from "./model";
 import { stage as relay, solution, collisionExample } from "./stage";
 
 export interface Room {
@@ -8,6 +14,13 @@ export interface Room {
   requires: string[];
   solution: Plan;
   failure: Plan;
+  target: number;
+  challenge: string;
+  qualifies: (logs: readonly LogEntry[]) => boolean;
+}
+
+function escapeStep(logs: readonly LogEntry[], actor: string) {
+  return logs.find((e) => e.kind === "escape" && e.actors[0] === actor)!.step;
 }
 const move = (direction: "left" | "right", count: number): Command => ({
   kind: "move",
@@ -88,6 +101,9 @@ export const rooms = freeze<Room[]>([
   {
     stage: exit,
     requires: [],
+    target: 3,
+    challenge: "ベニが先に脱出",
+    qualifies: (logs) => escapeStep(logs, "B") < escapeStep(logs, "A"),
     lesson: "移動と待機",
     hint: "2人を緑の出口へ。同時に着くとぶつかります。",
     solution: { A: [move("right", 2)], B: [wait(1), move("left", 2)] },
@@ -96,6 +112,13 @@ export const rooms = freeze<Room[]>([
   {
     stage: signalRoom,
     requires: [exit.id],
+    target: 7,
+    challenge: "ベニが脇道に入り、アオが先に脱出",
+    qualifies: (logs) =>
+      escapeStep(logs, "A") < escapeStep(logs, "B") &&
+      logs.some(
+        (e) => e.kind === "move" && e.actors[0] === "B" && e.cells[0].y !== 3,
+      ),
     lesson: "設備の操作",
     hint: "S1 の隣で「S1 を操作」。ゲートの動きを観察しよう。",
     solution: { A: [signal, go(8, 3)], B: [wait(1), move("right", 4)] },
@@ -104,6 +127,10 @@ export const rooms = freeze<Room[]>([
   {
     stage: relay,
     requires: [signalRoom.id],
+    target: 9,
+    challenge: "ふたりが1手差で脱出",
+    qualifies: (logs) =>
+      Math.abs(escapeStep(logs, "A") - escapeStep(logs, "B")) === 1,
     lesson: "ふたりの連携",
     hint: "● A と ▲ B を出口へ。設備を試して通り道を探そう。",
     solution,
@@ -112,6 +139,11 @@ export const rooms = freeze<Room[]>([
   {
     stage: junction,
     requires: [relay.id],
+    target: 5,
+    challenge: "ふたりとも脱出まで毎手移動",
+    qualifies: (logs) =>
+      logs.filter((e) => e.kind === "move").length ===
+      escapeStep(logs, "A") + escapeStep(logs, "B"),
     lesson: "通路の譲り合い",
     hint: "相手が角を曲がるとき、同じ手でそのマスに入れます。",
     solution: { A: [go(4, 4)], B: [wait(1), go(4, 4)] },
@@ -120,6 +152,11 @@ export const rooms = freeze<Room[]>([
   {
     stage: delayed,
     requires: [relay.id],
+    target: 8,
+    challenge: "ベニだけがスイッチを操作",
+    qualifies: (logs) =>
+      logs.some((e) => e.kind === "operate" && e.actors[0] === "B") &&
+      !logs.some((e) => e.kind === "operate" && e.actors[0] === "A"),
     lesson: "条件を使った待機",
     hint: "合図のあとも扉は閉じたまま。「詳細な命令」で条件待機を試そう。",
     solution: { A: [signal, untilOpen, go(2, 4)], B: [untilOpen, go(2, 4)] },

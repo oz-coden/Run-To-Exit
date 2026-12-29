@@ -6,8 +6,9 @@ import {
   recordValue,
   type Decoder,
 } from "@simpludify/validation";
-import { rooms, unlocked } from "./chapter";
+import { rooms, unlocked, type Room } from "./chapter";
 import type { Run, Stage } from "./model";
+import { replaySteps } from "./model/run";
 import { planSchema, rulesVersion, stageRevision, seedValue } from "./plans";
 import type { Playback } from "./playback";
 import {
@@ -21,10 +22,11 @@ import {
 export interface Slot {
   name: string;
   best: Record<string, Attempt>;
+  challenges: Record<string, boolean>;
   paused: Record<string, Interruption>;
 }
 export interface Book {
-  version: 1;
+  version: 2;
   rules: number;
   revision: number;
   sequence: number;
@@ -34,11 +36,11 @@ export interface Book {
 export const maxSlots = 8;
 
 export function newSlot(name: string): Slot {
-  return { name: slotName(name), best: {}, paused: {} };
+  return { name: slotName(name), best: {}, challenges: {}, paused: {} };
 }
 export function newBook(): Book {
   return {
-    version: 1,
+    version: 2,
     rules: rulesVersion,
     revision: stageRevision,
     sequence: 0,
@@ -59,15 +61,52 @@ function slotName(value: unknown) {
 export function cleared(slot: Slot) {
   return new Set(Object.keys(slot.best));
 }
+
+export type Stars = readonly [
+  cleared: boolean,
+  onTime: boolean,
+  challenge: boolean,
+];
+
+// Only the fastest plan survived in old saves. Score it once when its slot
+// is opened, without playing sound or mutating the saved plan or interruption.
+function previousChallenge(room: Room, best: Attempt) {
+  try {
+    const run = replaySteps(room.stage, best.plan, best.seed, best.step);
+    return run.state.cleared && room.qualifies(run.logs);
+  } catch {
+    // An unreproducible old plan must not block access to the rest of a slot.
+    return false;
+  }
+}
+
+export function roomStars(slot: Slot, room: Room): Stars {
+  const id = room.stage.id;
+  const best = slot.best[id];
+  if (!best) return [false, false, false];
+  slot.challenges[id] ??= previousChallenge(room, best);
+  return [true, best.step <= room.target, slot.challenges[id]];
+}
+
+export function starCount(slot: Slot) {
+  return rooms.reduce(
+    (n, room) => n + roomStars(slot, room).filter(Boolean).length,
+    0,
+  );
+}
+
 export function recordClear(slot: Slot, run: Run) {
   const id = run.stage.id;
   const room = rooms.find((r) => r.stage.id === id);
   if (!run.state.cleared || !room || !unlocked(room, cleared(slot)))
     throw Error("未クリアの区画です。");
+  const before = roomStars(slot, room);
   const previous = slot.best[id];
+  slot.challenges[id] = before[2] || room.qualifies(run.logs);
   if (!previous || run.state.step < previous.step)
     slot.best[id] = { plan: run.plan, seed: run.seed, step: run.state.step };
   delete slot.paused[id];
+  return before;
 }
 
 // Return whether the slot needs a write, including removal of an old draft.
@@ -96,7 +135,7 @@ function byStage<T>(
       }),
     );
 }
-const decodeSlot = fields({
+const slotFields = {
   name: slotName,
   best: byStage((stage) =>
     fields({
@@ -106,19 +145,31 @@ const decodeSlot = fields({
     }),
   ),
   paused: byStage(decodeInterruption),
+};
+const oldSlot = fields(slotFields);
+const decodeSlot = fields({
+  ...slotFields,
+  challenges: byStage(() => oneOf(true, false)),
 });
 export function decodeBook(raw: unknown): Book {
+  const version = oneOf(1, 2)(recordValue(raw).version);
+  const slotDecoder: Decoder<Slot> =
+    version === 1
+      ? (value, path) => ({ ...oldSlot(value, path), challenges: {} })
+      : decodeSlot;
   const book = fields({
-    version: oneOf(1),
+    version: oneOf(version),
     rules: oneOf(1, rulesVersion),
     revision: oneOf(stageRevision),
     sequence: integerIn(0, Number.MAX_SAFE_INTEGER),
     active: integerIn(0, maxSlots - 1),
-    slots: listOf(decodeSlot, maxSlots),
+    slots: listOf(slotDecoder, maxSlots),
   })(raw);
   if (!book.slots[book.active]) throw Error("セーブ先が見つかりません。");
   for (const slot of book.slots) {
     const done = cleared(slot);
+    if (Object.keys(slot.challenges).some((id) => !done.has(id)))
+      throw Error("未クリアの区画に目標の記録があります。");
     for (const room of rooms) {
       const id = room.stage.id;
       if ((done.has(id) || slot.paused[id]) && !unlocked(room, done))
@@ -128,7 +179,7 @@ export function decodeBook(raw: unknown): Book {
       if (book.rules === 1 && attempt?.conflict) attempt.conflict = "v1";
     }
   }
-  return { ...book, rules: rulesVersion };
+  return { ...book, version: 2, rules: rulesVersion };
 }
 
 export type SlotAction = "create" | "copy" | "rename" | "delete" | "select";
