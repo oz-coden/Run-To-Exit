@@ -1,6 +1,6 @@
 import { manageSlot, maxSlots, type SlotAction } from "../progress";
 import type { ProgressStore } from "../storage";
-import { $, btn, click, modal, showStorage } from "./widgets";
+import { $, btn, click, dialog, modal, showStorage } from "./widgets";
 
 export function manageSaves(store: ProgressStore, render: () => void) {
 	const { book } = store;
@@ -87,4 +87,17 @@ export function manageSaves(store: ProgressStore, render: () => void) {
 		}
 	});
 	refresh();
+}
+
+export function offerDraftRecovery(title: string, recover: () => void) {
+	modal(
+		"中断した手順を再現できません",
+		'<p id="failedRoom"></p><p>保存済みの下書きで最初から遊べます。途中の位置や続きの編集は復元できません。</p><p>クリア時または施設図に戻るときに、この区画の中断記録だけを置き換えます。</p><div class="pair"><button id="keep">キャンセル</button><button class="primary" id="recover">下書きから開く</button></div>',
+	);
+	$("failedRoom").textContent = title;
+	click("keep", () => dialog.close());
+	click("recover", () => {
+		dialog.close();
+		recover();
+	});
 }

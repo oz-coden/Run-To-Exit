@@ -1,7 +1,14 @@
-import { appendAction, actionAt, duration, editAction } from "../timeline";
+import {
+	appendAction,
+	actionAt,
+	committedActions,
+	duration,
+	editAction,
+	futurePlan,
+} from "../timeline";
 import { commandText, type Command, type Direction, type Plan } from "../model";
 import type { Playback } from "../playback";
-import { $, btn, icon, guard, click, pad } from "./widgets";
+import { $, btn, icon, guard, click, pad, dialog } from "./widgets";
 
 function glyph(c: Command) {
 	if (c.kind === "move") return icon(c.direction);
@@ -44,6 +51,9 @@ export function createTimeline(
 		pick: number | null = null;
 	function choose(id: string, at: number | null = null) {
 		if (!p.canEdit(id)) return;
+		if (id !== person && at === null && (!p.run || p.editing)) {
+			offset = pageFor(size(p.editablePlan[id]));
+		}
 		person = id;
 		pick = at;
 		onChoose(id);
@@ -122,11 +132,11 @@ export function createTimeline(
 		const conflict = run?.conflict;
 		const live = !!run && !editing,
 			base = editing ? world.step : 0;
-		const plan = live ? run.plan : p.editablePlan;
+		const plan = live ? futurePlan(run) : p.editablePlan;
 		const n = world.step;
 		const max = Math.max(
 			0,
-			...Object.values(plan).map(size),
+			...Object.values(plan).map((items) => size(items) + (live ? n : 0)),
 			live ? (conflict?.step ?? n) : 0,
 		);
 		if (offset >= max) offset = pageFor(max);
@@ -136,14 +146,16 @@ export function createTimeline(
 			{ length: windowSize },
 			(_, i) => base + offset + i + 1,
 		);
-		$("scale").innerHTML =
-			"<span></span>" +
-			numbers
-				.map(
-					(t) => `<span class="${active === t ? "lit" : ""}">${pad(t)}</span>`,
-				)
-				.join("");
-		const focused = (document.activeElement as HTMLElement)?.dataset.key;
+		const history = live
+			? committedActions(run, numbers[0], offset + windowSize)
+			: undefined;
+		$("scale").classList.toggle("compact", numbers[windowSize - 1] >= 1000);
+		$("ticks").innerHTML = numbers
+			.map((t) => `<span class="${active === t ? "lit" : ""}">${pad(t)}</span>`)
+			.join("");
+		const origin = document.activeElement;
+		const focused = (origin as HTMLElement)?.dataset.key;
+		const modifying = $("modify").contains(origin);
 		for (const actor of stage.people) {
 			const row = $(actor.id.toLowerCase()),
 				chosen = person === actor.id;
@@ -167,16 +179,21 @@ export function createTimeline(
 				? size(items)
 				: Infinity;
 			for (const t of numbers) {
-				const at = t - base - 1,
-					slot = actionAt(plan[actor.id], at),
-					c = slot?.command;
+				const at = t - (live ? n : base) - 1;
+				const c =
+					at < 0
+						? history?.get(t)?.get(actor.id)
+						: actionAt(items, at)?.command;
 				const selected = chosen && pick === at;
 				const cell = document.createElement("button");
 				cell.className = "cell";
 				cell.dataset.key = actor.id + t;
 				cell.classList.toggle("filled", !!c);
 				cell.classList.toggle("current", active === t && !conflict);
-				cell.classList.toggle("fail", active === t && !!conflict);
+				cell.classList.toggle(
+					"fail",
+					active === t && !!conflict && conflict.actors.includes(actor.id),
+				);
 				cell.classList.toggle("picked", selected);
 				const desc = c ? actionLabel(c) : at >= uncertain ? "未確定" : "空き";
 				const variable = at >= uncertain;
@@ -196,22 +213,37 @@ export function createTimeline(
 			document
 				.querySelector<HTMLButtonElement>(`button[data-key="${focused}"]`)
 				?.focus({ preventScroll: true });
-		$("paging").hidden = max <= windowSize;
+		$("paging").style.visibility = max <= windowSize ? "hidden" : "visible";
 		btn("earlier").disabled = !offset;
 		btn("later").disabled = offset + windowSize >= max;
 		const name = stage.people.find((x) => x.id === person)!.name;
 		const prompt = $("instruction");
 		prompt.dataset.person = person;
-		prompt.textContent =
-			pick === null
-				? name + "の行動を追加"
-				: `${name}の${base + pick + 1}手目を変更`;
+		const replacing = pick !== null && canPlan;
+		const heading =
+			pick !== null ? name + " " + (base + pick + 1) + "手目" : "行動計画";
+		if ($("planTitle").textContent !== heading)
+			$("planTitle").textContent = heading;
+		const tip = slots().some((c) => duration(c) === null)
+			? name + " · " + slots().length + "命令"
+			: name + "の行動を追加";
+		if (prompt.textContent !== tip) prompt.textContent = tip;
+		btn("undo").hidden = prompt.hidden = replacing;
 		btn("undo").disabled = !slots().length || pick !== null;
-		$("keys").hidden =
-			$("devices").hidden =
-			prompt.parentElement!.hidden =
-				!canPlan;
-		$("modify").hidden = pick === null || !canPlan;
+		$("keys").hidden = $("devices").hidden = $("actionHead").hidden = !canPlan;
+		$("modify").hidden = !replacing;
+		if (
+			!dialog.open &&
+			((focused && document.activeElement === document.body) ||
+				(modifying && !replacing) ||
+				(origin instanceof HTMLButtonElement &&
+					origin.disabled &&
+					(origin === btn("undo") || $("paging").contains(origin))))
+		) {
+			$(person.toLowerCase())
+				.querySelector<HTMLButtonElement>(".person")
+				?.focus({ preventScroll: true });
+		}
 	}
 	function sync() {
 		if (!p.canEdit(person)) {
@@ -226,8 +258,14 @@ export function createTimeline(
 		get selected() {
 			return person;
 		},
-		get step() {
-			return pick === null ? null : (p.editing ? p.world.step : 0) + pick + 1;
+		get picked() {
+			if (pick === null) return;
+			const slot = actionAt(slots(), pick);
+			if (slot)
+				return {
+					step: (p.editing ? p.world.step : 0) + pick + 1,
+					command: slot.command,
+				};
 		},
 		choose,
 		setCommands,

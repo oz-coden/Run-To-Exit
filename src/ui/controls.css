@@ -16,7 +16,7 @@ dialog {
 	gap: 6px;
 }
 .panelhead {
-	margin: -4px 0 1rem;
+	margin: -4px 0 4px;
 }
 .panelhead .plain {
 	color: var(--accent);
@@ -41,6 +41,27 @@ dialog {
 	letter-spacing: 0.05em;
 	text-align: center;
 	color: #99b4bf;
+}
+#ticks {
+	display: contents;
+}
+.paging {
+	gap: 3px;
+}
+.paging button {
+	width: 100%;
+	min-height: 32px;
+	padding: 0;
+	background: var(--soft);
+	color: var(--accent);
+}
+.paging svg {
+	width: 18px;
+	height: 18px;
+}
+.scale.compact {
+	letter-spacing: 0;
+	font-size: min(0.72rem, 2.9cqw);
 }
 .scale .lit {
 	color: var(--accent);
@@ -127,7 +148,7 @@ button.cell.filled {
 	outline-offset: -2px;
 }
 .actionHead {
-	margin-top: 1.12rem;
+	margin-top: 0.5rem;
 	min-height: 46px;
 	font-size: 0.92rem;
 }
@@ -138,7 +159,7 @@ button.cell.filled {
 .actionHead strong[data-person="B"] {
 	color: var(--amber);
 }
-.actionHead button {
+.actionHead #undo {
 	margin-right: -0.38rem;
 	min-height: 40px;
 }
@@ -171,6 +192,18 @@ button.cell.filled {
 .pair > * {
 	flex: 1 1 auto;
 }
+#modify {
+	margin: 0;
+	width: 100%;
+	flex-wrap: nowrap;
+}
+#modify button {
+	min-height: 36px;
+	padding-block: 3px;
+}
+#insert {
+	color: var(--accent);
+}
 #devices button {
 	color: var(--amber);
 }
@@ -184,24 +217,54 @@ button.cell.filled {
 }
 .transport,
 #editActions {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) 4.1rem;
 	gap: 8px;
 	align-items: stretch;
-	margin-top: 1.6rem;
-	padding-top: 1.4rem;
-	border-top: 1px solid #2d4751;
+	margin-top: 1.3rem;
+	padding-bottom: 1.2rem;
+	border-bottom: 1px solid #2d4751;
 }
-.transport button {
+#editActions {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.transport button,
+#editActions button {
 	min-height: 49px;
-	flex: 1 0 auto;
-	padding: 4px 9px;
-}
-.transport #start {
-	flex-grow: 2;
+	padding: 4px;
 }
 .transport select {
-	padding: 0.48rem 0.18rem 0.48rem 0.53rem;
+	padding: 0.48rem 0.15rem 0.48rem 0.35rem;
 	font: 600 0.93rem system-ui;
+}
+#outcome {
+	grid-column: 2 / -1;
+	display: grid;
+	place-items: center;
+	border-radius: 9px;
+	color: var(--accent);
+	background: #19443f;
+	font-size: 0.93rem;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+#outcome.warn {
+	text-align: center;
+	line-height: 1.25;
+	font-size: min(0.92rem, 5.4cqw);
+	color: #ffc5a4;
+	background: #392c26;
+}
+#after {
+	display: grid;
+	grid-template-columns: 0.95fr 1.17fr 1.18fr;
+	align-items: stretch;
+}
+#after:has(#edit[hidden]) {
+	grid-template-columns: 1fr 1fr;
+}
+#after button {
+	padding-inline: 2px;
 }
 #message,
 #error {

@@ -68,7 +68,7 @@
 				</section>
 				<aside id="panel" aria-labelledby="planTitle">
 					<div class="panelhead">
-						<h2 id="planTitle">区画を選択</h2>
+						<h2 id="planTitle" aria-live="polite">区画を選択</h2>
 						<button class="plain" id="detail" hidden data-icon="list">
 							<span id="detailLabel">詳細な命令</span>
 						</button>
@@ -81,17 +81,58 @@
 			<template id="puzzle"
 				><div id="play">
 					<div class="sheet" id="sheet">
-						<div class="scale" id="scale"></div>
+						<div class="scale" id="scale">
+							<div class="paging" id="paging">
+								<button
+									class="plain"
+									id="earlier"
+									aria-label="前の5手"
+									title="前の5手"
+									data-icon="left"
+								></button>
+								<button
+									class="plain"
+									id="later"
+									aria-label="次の5手"
+									title="次の5手"
+									data-icon="right"
+								></button>
+							</div>
+							<div id="ticks"></div>
+						</div>
 						<div id="a" class="lane"></div>
 						<div id="b" class="lane"></div>
 					</div>
-					<div class="paging" id="paging" hidden>
-						<button class="plain" id="earlier">‹ 前の5手</button
-						><button class="plain" id="later">次の5手 ›</button>
+					<div class="transport" id="transport">
+						<button id="start" class="primary" data-icon="play">
+							再生開始
+						</button>
+						<button id="step" data-icon="step">1手進む</button>
+						<select id="speed" aria-label="再生速度">
+							<option value="0.5">0.5×</option>
+							<option value="1" selected>1×</option>
+							<option value="2">2×</option>
+							<option value="4">4×</option>
+						</select>
+						<span id="outcome" role="status" hidden></span>
 					</div>
-					<div class="actionHead">
-						<strong id="instruction">アオの行動を追加</strong
+					<div id="editActions" class="pair" hidden>
+						<button class="primary" id="apply">変更を反映</button
+						><button id="cancel">取り消す</button>
+					</div>
+					<div class="pair" id="after" hidden>
+						<button id="rewind" data-icon="rewind">1つ戻す</button
+						><button id="edit">続きを編集</button
+						><button id="again" data-icon="reset">最初に戻す</button>
+					</div>
+					<div class="actionHead" id="actionHead">
+						<strong id="instruction" aria-live="polite">アオの行動を追加</strong
 						><button class="plain" id="undo" data-icon="back">1手消す</button>
+						<div id="modify" class="pair" hidden>
+							<button id="insert">前に待機</button
+							><button id="remove">1手削除</button
+							><button id="unselect">選択解除</button>
+						</div>
 					</div>
 					<div class="keys" id="keys">
 						<button
@@ -113,33 +154,7 @@
 						<button id="wait">待機</button>
 					</div>
 					<div id="devices" class="pair"></div>
-					<div id="modify" class="pair" hidden>
-						<button id="insert">前に待機</button
-						><button id="remove">1手削除</button
-						><button id="unselect">選択解除</button>
-					</div>
 					<div id="message" role="status" hidden></div>
-					<div id="editActions" class="pair" hidden>
-						<button class="primary" id="apply">変更を反映</button
-						><button id="cancel">取り消す</button>
-					</div>
-					<div class="pair" id="after" hidden>
-						<button id="rewind" data-icon="rewind">1つ戻す</button
-						><button id="edit">ここから編集</button
-						><button id="again" data-icon="reset">最初に戻す</button>
-					</div>
-					<div class="transport" id="transport">
-						<button id="start" class="primary" data-icon="play">
-							再生開始
-						</button>
-						<button id="step" data-icon="step">1手進む</button>
-						<select id="speed" aria-label="再生速度">
-							<option value="0.5">0.5×</option>
-							<option value="1" selected>1×</option>
-							<option value="2">2×</option>
-							<option value="4">4×</option>
-						</select>
-					</div>
 				</div>
 			</template>
 			<dialog id="dialog" aria-labelledby="modalTitle">

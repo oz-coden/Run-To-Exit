@@ -35,10 +35,16 @@ export function commandForm(
 	stage: Stage,
 	person: string,
 	picked: Point | undefined,
-	step: number | null,
+	selection: { step: number; command: Command } | undefined,
 	submit: (item: Command) => void,
 ) {
-	const target = picked ?? stage.exits[0];
+	const previous = selection?.command;
+	const target =
+		previous?.kind === "go"
+			? previous
+			: previous?.kind === "until" && previous.condition.kind === "at"
+				? previous.condition
+				: (picked ?? stage.exits[0]);
 	const other = stage.people.find((x) => x.id !== person)!;
 	const coords = () =>
 		number("cx", "X 座標", stage.rows[0].length - 1, target.x, 0) +
@@ -52,12 +58,13 @@ export function commandForm(
 	if (stage.switches.length) actions.push(["interact", "スイッチを操作"]);
 	const form = $<HTMLFormElement>("form");
 	form.innerHTML =
-		select("kind", "追加する命令", actions) +
+		select("kind", selection ? "変更する行動" : "追加する命令", actions) +
 		`<div id="fields"></div>
- <button class="primary" type="submit">${step === null ? "命令を追加" : step + "手目を変更"}</button>`;
+ <button class="primary" type="submit">${selection ? selection.step + "手目を変更" : "命令を追加"}</button>`;
 	const device = stage.switches.find((s) => same(s, target));
 	const kind = $<HTMLSelectElement>("kind");
-	if (device) kind.value = "interact";
+	if (previous) kind.value = previous.kind;
+	else if (device) kind.value = "interact";
 	else if (picked) kind.value = "go";
 	function showFields() {
 		const fields = $("fields");
@@ -139,6 +146,17 @@ export function commandForm(
 		}
 	}
 	showFields();
+	// A cell denotes one action even in the middle of a multi-step command.
+	if (previous?.kind === "move")
+		$<HTMLSelectElement>("direction").value = previous.direction;
+	if (previous?.kind === "interact")
+		$<HTMLSelectElement>("device").value = previous.target;
+	if (previous?.kind === "until") {
+		const c = previous.condition;
+		const field = $<HTMLSelectElement>("condition");
+		field.value = c.kind === "door" ? (c.open ? "open" : "closed") : c.kind;
+		field.dispatchEvent(new Event("change"));
+	}
 	kind.onchange = showFields;
 	form.onsubmit = (e) => {
 		e.preventDefault();

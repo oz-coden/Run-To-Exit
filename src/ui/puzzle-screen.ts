@@ -3,17 +3,11 @@ import { playbackCue, type createEffects } from "../audio/effects";
 import { Board } from "../board";
 import { rooms, type Room } from "../chapter";
 import type { resume } from "../interruption";
-import {
-	commandText,
-	emptyPlan,
-	same,
-	type LogEntry,
-	type Point,
-} from "../model";
+import { emptyPlan, same, type LogEntry, type Point } from "../model";
 import { Playback, type PlaybackChange } from "../playback";
 import { recordClear, recordInterruption } from "../progress";
 import type { ProgressStore } from "../storage";
-import { duration } from "../timeline";
+import { failureLabel, phase, playbackMessage } from "./playback-status";
 import { editCommands, type Mark } from "./command-editor";
 import { showHelp } from "./help";
 import { showLogs } from "./log-panel";
@@ -100,7 +94,8 @@ export function createScreen(
 			d.open ? "ゲート開放" : "ゲート閉鎖",
 		);
 		if (target) labels.push(`(${target.x}, ${target.y})`);
-		$("gate").textContent = labels.join(" · ");
+		const label = labels.join(" · ");
+		if ($("gate").textContent !== label) $("gate").textContent = label;
 	}
 	function focusLog(entry: LogEntry) {
 		const actor = entry.actors[0];
@@ -123,46 +118,14 @@ export function createScreen(
 			live = !!run && !editing;
 		const n = world.step;
 		$("stepnum").textContent = pad(n);
-		$("phase").textContent = editing
-			? "続きの編集"
-			: world.cleared
-				? "全員脱出！"
-				: conflict
-					? "衝突で停止"
-					: !run
-						? "計画中"
-						: p.paused
-							? "一時停止"
-							: "再生中";
+		const state = phase(p);
+		if ($("phase").textContent !== state) $("phase").textContent = state;
 		$("phase").dataset.alert = conflict && !editing ? "yes" : "no";
 		renderTarget();
-		let info = "";
-		if (editing) info = `${n}手目まで確定。続く行動を編集します。`;
-		else if (world.cleared) info = `${n}手で2人とも出口に到着しました。`;
-		else if (conflict)
-			info = `${conflict.step}手目 · ${conflict.actors.join("・")}　${conflict.message}`;
-		else if (live)
-			info = p.paused
-				? "止まった位置から編集できます。"
-				: "2人の行動を同時に実行しています。";
-		else if (
-			Object.values(p.draft.plan).some((items) =>
-				items.some((c) => duration(c) === null),
-			)
-		)
-			info = "自は自動移動、条は条件待機。続きは「詳細な命令」で確認できます。";
-		if (mark && run) {
-			const c = run.plan[mark.actor]?.[mark.index];
-			if (c)
-				info += `\n${mark.step}手目 · ${mark.actor}の実行時の命令${mark.index + 1}　${commandText(c)}`;
-		}
-		if (p.draftChanged)
-			info += editing
-				? "\n次回用の下書きは保持します。"
-				: "\n次回用の下書きは「最初に戻す」で反映します。";
-		const message = $("message");
+		const info = playbackMessage(p, mark),
+			message = $("message");
 		message.hidden = !info;
-		message.textContent = info;
+		if (message.textContent !== info) message.textContent = info;
 		message.classList.toggle("warn", !!conflict && !editing);
 		$("editActions").hidden = !editing;
 		$("after").hidden = !live || !p.paused;
@@ -176,13 +139,25 @@ export function createScreen(
 				: !p.paused
 					? icon("pause") + "一時停止"
 					: icon("play") + (run ? "再開" : "再生開始");
-		btn("step").hidden = $("speed").hidden = world.cleared || !!conflict;
+		const finished = world.cleared || !!conflict;
+		btn("step").hidden = $("speed").hidden = finished;
+		const outcome = $("outcome");
+		outcome.hidden = !finished;
+		outcome.classList.toggle("warn", !!conflict);
+		const result = conflict
+			? failureLabel(conflict)
+			: world.cleared
+				? "ベスト " + slot.best[stage.id].step + "手"
+				: "";
+		if (outcome.textContent !== result) outcome.textContent = result;
 		btn("step").disabled = !p.paused;
 		$("detailLabel").textContent = live ? "実行中の命令" : "詳細な命令";
 	}
 	function update(change: PlaybackChange) {
+		const focused = document.activeElement;
 		if (change === "step" && p.run?.state.cleared) {
 			recordClear(slot, p.run);
+			recordInterruption(slot, p, timeline.selected);
 			void store.save().then(() => {
 				if (!signal.aborted) showStorage(store.warning);
 			});
@@ -199,6 +174,19 @@ export function createScreen(
 		}
 		timeline.sync();
 		status();
+		if (
+			focused instanceof HTMLButtonElement &&
+			!dialog.open &&
+			$("controls").contains(focused) &&
+			(focused.disabled || !focused.getClientRects().length)
+		) {
+			(p.editing
+				? $(timeline.selected.toLowerCase()).querySelector<HTMLButtonElement>(
+						".person",
+					)!
+				: btn("start")
+			).focus({ preventScroll: true });
+		}
 		if (change === "limit")
 			warn(p.world.step + "手で一時停止しました。「再開」で続けられます。");
 	}

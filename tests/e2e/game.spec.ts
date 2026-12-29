@@ -46,6 +46,12 @@ async function open(page: Page) {
 	for (const [i, { stage, solution }] of rooms.slice(0, 2).entries()) {
 		book.slots[0].best[stage.id] = { plan: solution, step: [3, 7][i], seed: 0 };
 	}
+	await seedBook(page, book);
+	await startChapter(page);
+	await enter(page, 2);
+}
+
+async function seedBook(page: Page, book: ReturnType<typeof newBook>) {
 	await page.goto("./THIRD-PARTY-NOTICES.txt");
 	await page.evaluate(
 		(data) =>
@@ -66,8 +72,6 @@ async function open(page: Page) {
 			}),
 		book,
 	);
-	await startChapter(page);
-	await enter(page, 2);
 }
 
 async function startChapter(page: Page) {
@@ -486,7 +490,7 @@ test("keeps state, reachable controls and projected tiles on rotation", async ({
 		[original.width, original.height],
 	]) {
 		const layout = await resize(page, w, h);
-		if (w >= 680 && h <= 540) expect(layout.side).toBe(true);
+		if (w >= 620 && h <= 540) expect(layout.side).toBe(true);
 		await expect(page.locator("#stepnum")).toHaveText("01");
 		for (const id of ["step", "start", "again", "speed"])
 			await expect(page.locator("#" + id)).toBeVisible();
@@ -885,10 +889,229 @@ test("text scale persists independently of board resolution and does not reset t
 	await press(page, "#close");
 	expect(await size()).toBeCloseTo(original * 1.25, 2);
 	await expect(page.locator("#a .filled")).toHaveCount(1);
-	for (const w of [320, 390, 1440])
-		await resize(page, w, w === 1440 ? 900 : 844);
+	for (const [w, h] of [
+		[320, 844],
+		[390, 844],
+		[620, 375],
+		[844, 390],
+		[1440, 900],
+	]) {
+		await resize(page, w, h);
+		const fits = await page
+			.locator(".lane .person")
+			.evaluateAll((buttons) =>
+				buttons.every(
+					(b) =>
+						b.scrollHeight <= b.clientHeight + 1 &&
+						b.scrollWidth <= b.clientWidth + 1,
+				),
+			);
+		expect(fits, "person labels at " + w + "px").toBe(true);
+	}
 	await page.reload();
 	await bindFacility(page);
 	await expect(page.locator("html")).toHaveAttribute("style", /125%/);
 	await expect(page.getByRole("heading", { name: "管制復旧" })).toHaveCount(1);
+});
+
+test("keeps repeated taps on their own controls through paging, conflict and clear", async ({
+	page,
+}) => {
+	await startChapter(page);
+	await enter(page, 0);
+	await resize(page, 320, 700);
+	const position = async (selector: string) =>
+		page.locator(selector).evaluate((el) => {
+			const box = el.getBoundingClientRect();
+			return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+		});
+	const tap = async ({ x, y }: { x: number; y: number }) => {
+		if (test.info().project.use.hasTouch) await page.touchscreen.tap(x, y);
+		else await page.mouse.click(x, y);
+		await page.clock.runFor(32);
+	};
+	const key = await position(right);
+	for (let i = 0; i < 7; i++) await tap(key);
+	await expect(page.locator('[data-key="A7"]')).toHaveAccessibleName(/右へ1歩/);
+	expect(await position(right)).toEqual(key);
+	await press(page, "#b .person");
+	await expect(page.locator('[data-key="B1"]')).toBeVisible();
+	await example(page, true);
+	const stepAt = await position("#step");
+	await tap(stepAt);
+	expect(await position("#step")).toEqual(stepAt);
+	await tap(stepAt);
+	await tap(stepAt);
+	await expect(page.locator("#phase")).toHaveText("衝突で停止");
+	await expect(page.locator("#outcome")).toHaveText("2手目 · 同時進入");
+	await expect(page.locator("#message")).toContainText("(4, 2)");
+	await press(page, "#start");
+	await press(page, "#b .filled");
+	await expect(page.locator("#planTitle")).toHaveText("ベニ 2手目");
+	await expect(page.locator("#insert")).toBeInViewport();
+	await press(page, "#insert");
+	await press(page, "#apply");
+	await tap(stepAt);
+	await tap(stepAt);
+	await tap(stepAt);
+	await expect(page.locator("#phase")).toHaveText("全員脱出！");
+});
+
+test("automatically routed steps and their future are recomputed on rewind", async ({
+	page,
+}) => {
+	await open(page);
+	await example(page);
+	const a3 = page.locator('[data-key="A3"]');
+	await expect(a3).toHaveAccessibleName(/未確定/);
+	await step(page, 3);
+	await expect(a3).toHaveAccessibleName(/右へ1歩/);
+	await expect(page.locator("#message")).toBeHidden();
+	await step(page, 3);
+	await expect(page.locator('[data-key="A6"]')).toHaveAccessibleName(/右へ1歩/);
+	await press(page, "#earlier");
+	await expect(a3).toHaveAccessibleName(/右へ1歩/);
+	await press(page, "#log");
+	await page.locator("#backTo").fill("1");
+	await press(page, "#seek");
+	await expect(a3).toHaveAccessibleName(/未確定/);
+	await expect(page.locator("#gate")).toHaveText("ゲート開放");
+});
+
+test("restores the independent draft when reloading straight after a clear", async ({
+	page,
+}) => {
+	await startChapter(page);
+	await separateDraft(page);
+	await press(page, "#apply");
+	await step(page, 2);
+	await expect(page.locator("#phase")).toHaveText("全員脱出！");
+	await expect
+		.poll(() =>
+			page.evaluate(async () => {
+				const db = await new Promise<IDBDatabase>((resolve, reject) => {
+					const r = indexedDB.open("run-to-exit");
+					r.onsuccess = () => resolve(r.result);
+					r.onerror = () => reject(r.error);
+				});
+				const read = db
+					.transaction("progress")
+					.objectStore("progress")
+					.get("chapter");
+				db.close();
+				return new Promise<number>((resolve, reject) => {
+					read.onsuccess = () => resolve(read.result?.sequence);
+					read.onerror = () => reject(read.error);
+				});
+			}),
+		)
+		.toBeGreaterThan(0);
+	await page.reload();
+	await bindFacility(page);
+	await enter(page, 0);
+	await expect(page.locator("#phase")).toHaveText("計画中");
+	await expect(page.locator("#a .filled")).toHaveCount(3);
+	await expect(page.locator("#b .filled")).toHaveCount(2);
+	await press(page, "#help");
+	await press(page, "#best");
+	await expect(page.locator("#a .filled")).toHaveCount(2);
+	await expect(page.locator("#b .filled")).toHaveCount(3);
+});
+
+test("prefills one selected action and preserves the new input during a reorder", async ({
+	page,
+}) => {
+	await open(page);
+	await press(page, right);
+	await press(page, right);
+	await press(page, '[data-key="A2"]');
+	await press(page, "#detail");
+	await expect(page.locator("#direction")).toHaveValue("right");
+	await expect(page.locator("#length")).toHaveValue("1");
+	await press(page, "#form button");
+	await command(page, "until", { condition: "at", cx: "4", cy: "3" });
+	await press(page, '[data-key="A3"]');
+	await press(page, "#detail");
+	await expect(page.locator("#condition")).toHaveValue("at");
+	await expect(page.locator("#cx")).toHaveValue("4");
+	await press(page, "#form button");
+	await press(page, "#detail");
+	await page.locator("#kind").selectOption("wait");
+	await page.locator("#length").fill("23");
+	await press(page, ".line:first-child button:nth-of-type(2)");
+	await expect(page.locator("#length")).toHaveValue("23");
+	await press(page, "#form button");
+	await press(page, "#detail");
+	await expect(page.locator(".line:last-child")).toContainText(
+		"23 ステップ待機",
+	);
+});
+
+test("recovery requires a choice and can open a draft without replaying an impossible attempt", async ({
+	page,
+}) => {
+	const book = newBook();
+	const { stage, solution, failure } = rooms[0];
+	book.slots[0].best[stage.id] = { plan: solution, step: 3, seed: 0 };
+	book.slots[0].paused[stage.id] = {
+		draft: { plan: failure, seed: 7 },
+		run: { plan: failure, step: 2, seed: 5, conflict: false },
+		editing: null,
+		selected: "B",
+		speed: 2,
+	};
+	await seedBook(page, book);
+	await startChapter(page);
+	await press(page, "#levels button:first-child");
+	await expect(page.locator("#failedRoom")).toContainText("出口はひとつ");
+	await press(page, "#keep");
+	await expect(page.locator("#levels button:first-child")).toContainText(
+		"再開 2手",
+	);
+	await page.reload();
+	await bindFacility(page);
+	await press(page, "#levels button:first-child");
+	await press(page, "#recover");
+	await expect(page.locator("#app:not([inert]) #phase")).toHaveText("計画中");
+	await expect(page.locator("#instruction")).toContainText("ベニ");
+	await expect(page.locator("#speed")).toHaveValue("2");
+	await expect(page.locator("#b .filled")).toHaveCount(2);
+	await home(page);
+	await page.reload();
+	await bindFacility(page);
+	await enter(page, 0);
+	await press(page, "#help");
+	await press(page, "#best");
+	await expect(page.locator("#b .filled")).toHaveCount(3);
+});
+
+test("only announces observed changes from the delayed gate", async ({
+	page,
+}) => {
+	const book = newBook();
+	for (const [i, { stage, solution }] of rooms.slice(0, 3).entries())
+		book.slots[0].best[stage.id] = {
+			plan: solution,
+			step: [3, 7, 9][i],
+			seed: 0,
+		};
+	await seedBook(page, book);
+	await startChapter(page);
+	await enter(page, 4);
+	await example(page);
+	await step(page);
+	await expect(page.locator("#gate")).toHaveText("ゲート閉鎖");
+	await expect(page.locator("#message")).toBeHidden();
+	await step(page, 2);
+	await expect(page.locator("#gate")).toHaveText("ゲート開放");
+	await expect(page.locator("#message")).toBeHidden();
+	await expect(page.locator('[data-key="A5"]')).toHaveAccessibleName(/未確定/);
+	await step(page);
+	await expect(page.locator("#message")).toContainText("A・B の条件が成立");
+	await expect(page.locator('[data-key="A5"]')).toHaveAccessibleName(
+		/自動移動/,
+	);
+	await press(page, "#rewind");
+	await expect(page.locator("#message")).toBeHidden();
+	await expect(page.locator('[data-key="A5"]')).toHaveAccessibleName(/未確定/);
 });

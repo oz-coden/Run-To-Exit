@@ -52,7 +52,7 @@ export function editCommands(
 	const codec = draftCodec(stage);
 	function show(snapshot: boolean) {
 		const person = timeline.selected;
-		const list = snapshot ? run!.plan[person] : p.editablePlan[person];
+		const commands = () => (snapshot ? run!.plan : p.editablePlan)[person];
 		modal(
 			snapshot
 				? "実行中の命令"
@@ -65,7 +65,7 @@ export function editCommands(
    <div class="pair" id="people"></div>
    ${run && !editing ? `<button class="entry" id="switchPlan">${snapshot ? "次回用の下書きを編集" : "実行中の命令を確認"}</button>` : ""}
    ${snapshot ? '<p id="positions"></p><p id="upcoming"></p>' : '<form id="form" novalidate></form>'}
-   <h3>命令一覧 · ${list.length}件</h3><div id="rows"></div>
+   <h3 id="listTitle"></h3><div id="rows"></div>
    ${
 			editing
 				? ""
@@ -104,7 +104,7 @@ export function editCommands(
 				$("saveStatus").textContent = "実行計画を下書きにコピーしました。";
 			});
 		} else {
-			commandForm(stage, person, target, timeline.step, (item) => {
+			commandForm(stage, person, target, timeline.picked, (item) => {
 				timeline.add(item, false);
 				dialog.close();
 			});
@@ -135,52 +135,60 @@ export function editCommands(
 				});
 			}
 		}
-		const rows = $("rows");
-		if (!list.length) rows.textContent = "まだ命令はありません。";
-		list.forEach((item, index) => {
-			const row = document.createElement("div");
-			row.className = "line";
-			const label = document.createElement("span");
-			label.textContent = pad(index + 1) + "　" + commandText(item);
-			row.append(label);
-			if (snapshot) {
-				const current = p.world.people.find((a) => a.id === person);
-				if (current?.pc === index && !current.escaped)
-					row.setAttribute("aria-current", "step");
-				if (mark?.actor === person && mark.index === index)
-					row.classList.add("highlight");
-			} else
-				for (const [delta, title, symbol] of [
-					[-1, "上へ移動", "up"],
-					[1, "下へ移動", "down"],
-					[0, "削除", "x"],
-				] as const) {
-					const b = document.createElement("button");
-					b.innerHTML = icon(symbol);
-					b.setAttribute("aria-label", `命令 ${index + 1} を${title}`);
-					b.disabled = !list[index + delta];
-					b.onclick = () =>
-						guard(() => {
-							const next = list.slice(),
-								[removed] = next.splice(index, 1);
-							if (delta) next.splice(index + delta, 0, removed);
-							const top = dialog.scrollTop;
-							timeline.setCommands(next);
-							show(false);
-							dialog.scrollTop = top;
-							const at = Math.min(next.length - 1, index + delta);
-							const focus =
-								$("rows").children[at]?.querySelector<HTMLButtonElement>(
-									"button:enabled",
-								);
-							(focus ?? $("form").querySelector("button")!).focus();
-						});
-					row.append(b);
-				}
-			rows.append(row);
-		});
-		if (snapshot)
-			rows.querySelector(".highlight")?.scrollIntoView({ block: "center" });
+		function renderRows() {
+			const list = commands();
+			$("listTitle").textContent = "命令一覧 · " + list.length + "件";
+			const rows = $("rows");
+			rows.replaceChildren();
+			if (!list.length) rows.textContent = "まだ命令はありません。";
+			list.forEach((item, index) => {
+				const row = document.createElement("div");
+				row.className = "line";
+				const label = document.createElement("span");
+				label.textContent = pad(index + 1) + "　" + commandText(item);
+				row.append(label);
+				if (snapshot) {
+					const current = p.world.people.find((a) => a.id === person);
+					if (current?.pc === index && !current.escaped)
+						row.setAttribute("aria-current", "step");
+					if (mark?.actor === person && mark.index === index)
+						row.classList.add("highlight");
+				} else
+					for (const [delta, title, symbol] of [
+						[-1, "上へ移動", "up"],
+						[1, "下へ移動", "down"],
+						[0, "削除", "x"],
+					] as const) {
+						const b = document.createElement("button");
+						b.innerHTML = icon(symbol);
+						b.setAttribute("aria-label", `命令 ${index + 1} を${title}`);
+						b.disabled = !list[index + delta];
+						b.onclick = () =>
+							guard(() => {
+								const next = list.slice(),
+									[removed] = next.splice(index, 1);
+								if (delta) next.splice(index + delta, 0, removed);
+								const top = dialog.scrollTop;
+								const replacing = !!timeline.picked;
+								timeline.setCommands(next);
+								if (replacing) show(false);
+								else renderRows();
+								dialog.scrollTop = top;
+								const at = Math.min(next.length - 1, index + delta);
+								const focus =
+									$("rows").children[at]?.querySelector<HTMLButtonElement>(
+										"button:enabled",
+									);
+								(focus ?? $("form").querySelector("button")!).focus();
+							});
+						row.append(b);
+					}
+				rows.append(row);
+			});
+			if (snapshot)
+				rows.querySelector(".highlight")?.scrollIntoView({ block: "center" });
+		}
+		renderRows();
 	}
 	show(!!run && !editing);
 }
