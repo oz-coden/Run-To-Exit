@@ -141,16 +141,13 @@ h2 {
 	text-wrap: pretty;
 }
 #world {
+	--s-min-height: 0;
 	width: 100%;
 	aspect-ratio: 10/7;
 	border-radius: 16px;
-	position: relative;
 }
 #world > .simpludify {
-	min-height: 0;
 	border-radius: inherit;
-	position: absolute;
-	inset: 0;
 }
 #world canvas {
 	touch-action: none;

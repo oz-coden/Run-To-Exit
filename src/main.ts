@@ -27,7 +27,7 @@ export const game = new Game({
 	parent: surface,
 	resolution: { width: 640, height: 448 },
 	maxDelta: 0.25,
-	renderMode: "on-demand",
+	renderMode: "event-driven",
 	tokens: { background: "#0b181f" },
 });
 const fullscreen = fullscreenControl(
@@ -92,6 +92,7 @@ function bind(context: SceneContext) {
 	preferences.bind(effects, context.signal);
 	return effects;
 }
+const requestRender = () => game.requestRender();
 game.scene("facility", (context) => {
 	game.element.setAttribute(
 		"aria-label",
@@ -99,7 +100,7 @@ game.scene("facility", (context) => {
 	);
 	bind(context);
 	click("help", () => showHelp(), context.signal);
-	createFacility(context, store, navigate);
+	createFacility(context, store, navigate, requestRender);
 });
 game.scene("puzzle", (context) => {
 	game.element.setAttribute(
@@ -109,6 +110,7 @@ game.scene("puzzle", (context) => {
 	createScreen(
 		context,
 		game.element,
+		requestRender,
 		selected,
 		store,
 		navigate,

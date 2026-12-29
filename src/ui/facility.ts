@@ -19,6 +19,7 @@ export function createFacility(
 	context: SceneContext,
 	store: ProgressStore,
 	navigate: (room: Room) => void,
+	requestRender: () => void,
 ) {
 	shell("facility", "B1", chapter.name, "");
 	const plot = createDiagram(context, enter);
@@ -85,6 +86,14 @@ export function createFacility(
 		note.textContent = "「施設図」で中断保存。クリア時は進行を自動保存します。";
 		list.append(note);
 	}
-	click("home", () => manageSaves(store, render), context.signal);
+	click(
+		"home",
+		() =>
+			manageSaves(store, () => {
+				render();
+				requestRender();
+			}),
+		context.signal,
+	);
 	render();
 }

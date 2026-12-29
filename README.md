@@ -99,7 +99,7 @@ npm run dev
 
 ### Simpludifyの固定と更新
 
-[Simpludify v0.11.0](https://github.com/oz-coden/Simpludify/releases/tag/v0.11.0) の公開パッケージを npm から取得します。ブラウザ版の起点は Web 0.11.0 です。モデルは Grid 0.2.0 などの機能別パッケージを直接使います。ゲームの実行中に SDK をダウンロードする処理はありません。
+[Simpludify v0.11.1](https://github.com/oz-coden/Simpludify/releases/tag/v0.11.1) の公開パッケージを npm から取得します。ブラウザ版の起点は Web 0.11.1 です。モデルは Grid 0.2.0 などの機能別パッケージを直接使います。ゲームの実行中に SDK をダウンロードする処理はありません。
 
 各パッケージの版は個別に管理されています。更新時は[互換性一覧](https://github.oz-coden.com/Simpludify/guides/compatibility.html)を確認し、直接依存の版を `package.json` に固定して `package-lock.json` を更新します。`npm ci` で新しい依存関係を復元し、`npm run verify` で動作を確認してください。
 
