@@ -10,6 +10,10 @@ export const directions: Record<Direction, Point> = {
 };
 export const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
 export const key = (p: Point) => `${p.x},${p.y}`;
+export function isFloor(grid: Grid<string>, { x, y }: Point) {
+  const tile = grid.tryGet(x, y);
+  return tile !== undefined && tile !== "#";
+}
 export function terrain(stage: Stage): Grid<string> {
   return Grid.generate(
     stage.rows[0].length,
@@ -110,8 +114,7 @@ export function initialWorld(stage: Stage): World {
     ...stage.switches,
     ...stage.doors,
   ]) {
-    if (!grid.inBounds(p.x, p.y) || grid.get(p.x, p.y) === "#")
-      throw new Error("Stage object outside floor");
+    if (!isFloor(grid, p)) throw new Error("Stage object outside floor");
   }
   for (const door of stage.doors) {
     if (

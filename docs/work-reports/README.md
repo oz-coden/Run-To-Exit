@@ -16,3 +16,5 @@
 - [Simpludify v0.5.2 integration](2026-12-27-sdk-v0.5.2.md)
 
 - [Simpludify v0.6.0 in the planning editor](2026-12-27-sdk-v0.6.0.md)
+
+- [Simpludify v0.11.0 board rendering and save compatibility](2026-12-29-sdk-v0.11.0.md)

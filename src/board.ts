@@ -2,10 +2,10 @@ import {
 	Action,
 	defineActions,
 	Actor,
-	Grid,
+	Box,
 	PointerClick,
 	Renderable,
-	Shape,
+	type ShapeActor,
 	SpriteSheet,
 	Tilemap,
 	Transform,
@@ -37,7 +37,7 @@ export class Board {
 		string,
 		{ actor: Actor; position: Transform; visual: Renderable }
 	>();
-	private readonly outlines: { position: Transform; visual: Renderable }[] = [];
+	private readonly outlines: ShapeActor[] = [];
 	private readonly paths = new Map<
 		string,
 		{ from: Point; to: Point; escaped: boolean }
@@ -64,11 +64,11 @@ export class Board {
 		this.map = new Tilemap<Tile>({
 			id: "building",
 			sheet: tiles,
-			tiles: Grid.generate<Tile>(
-				stage.rows[0].length,
-				stage.rows.length,
-				(x, y) => (stage.rows[y][x] === "#" ? "wall" : "floor"),
-			),
+			tiles: {
+				width: stage.rows[0].length,
+				height: stage.rows.length,
+				get: (x, y) => (stage.rows[y][x] === "#" ? "wall" : "floor"),
+			},
 			tileWidth: size,
 			tileHeight: size,
 			x,
@@ -96,20 +96,14 @@ export class Board {
 			this.people.set(p.id, { actor, position, visual });
 		}
 		for (let i = 0; i < 16; i++) {
-			const actor = new Actor();
-			const position = actor.add(new Transform());
-			const visual = actor.add(
-				new Renderable({
-					width: size - 2,
-					height: 3,
-					color: 0xf0ce8a,
-					visible: false,
-					zIndex: 5,
-					source: { kind: "shape", shape: Shape.Box },
-				}),
-			);
-			context.add(actor);
-			this.outlines.push({ position, visual });
+			const edge = Box({
+				width: size - 2,
+				height: 3,
+				color: 0xf0ce8a,
+				visible: false,
+				zIndex: 5,
+			});
+			this.outlines.push(context.add(edge));
 		}
 		context.pointer.events.on(PointerClick, (event) => {
 			const cell = this.map.worldToTile(event.world.x, event.world.y);
@@ -218,13 +212,13 @@ export class Board {
 				[cx - d / 2, cy, 3, d],
 				[cx + d / 2, cy, 3, d],
 			].forEach(([x, y, w, h], j) => {
-				const o = this.outlines[i * 4 + j];
-				o.position.x = x;
-				o.position.y = y;
-				o.visual.width = w;
-				o.visual.height = h;
-				o.visual.visible = true;
-				o.visual.color = i === 0 && selected ? 0x96f8cf : 0xffab8d;
+				const { transform, visual } = this.outlines[i * 4 + j];
+				transform.x = x;
+				transform.y = y;
+				visual.width = w;
+				visual.height = h;
+				visual.visible = true;
+				visual.color = i === 0 && selected ? 0x96f8cf : 0xffab8d;
 			});
 		});
 	}

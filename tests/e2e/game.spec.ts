@@ -513,13 +513,16 @@ test("production subpath, registry inventory and 320/390 layouts stay healthy", 
 		packages: Record<string, { version: string; integrity: string }>;
 	};
 	const sdk = Object.keys(packages).filter((path) =>
-		path.startsWith("node_modules/@simpludify/"),
+		path.includes("node_modules/@simpludify/"),
 	);
 	expect(sdk).toEqual(expect.arrayContaining([
 		"node_modules/@simpludify/core",
+		"node_modules/@simpludify/grid",
+		"node_modules/@simpludify/runtime",
 		"node_modules/@simpludify/web",
 	]));
 	for (const path of sdk) {
+		expect(path).toMatch(/^node_modules\/@simpludify\/[^/]+$/);
 		const name = path.slice("node_modules/".length);
 		const { version, integrity } = packages[path];
 		expect(inventory.find((p: { name: string }) => p.name === name)).toMatchObject({
