@@ -1,60 +1,123 @@
-import {
-	CanvasButton,
-	CanvasLabel,
-	CanvasSelect,
-	CanvasTextInput,
-	type CanvasButtonOptions,
-	type CanvasLabelOptions,
-	type CanvasStyle,
-} from "@simpludify/web";
-export const colors = {
-	surface: 0x14262c,
-	ink: 0x0b1a20,
-	mint: 0x88f0c2,
-	raised: 0x253c45,
-	accent: 0x416c76,
-	text: 0xecf5f4,
-	muted: 0xb2c9ce,
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+	document.getElementById(id) as T;
+export const btn = (id: string) => $<HTMLButtonElement>(id);
+export const val = (id: string) =>
+	$<HTMLInputElement | HTMLSelectElement>(id).value;
+export const dialog = $<HTMLDialogElement>("dialog");
+const paths: Record<string, string> = {
+	map: "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16",
+	sliders:
+		"M3 7h8m4 0h6M3 17h3m4 0h11M15 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+	help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2M12 17h.05",
+	expand: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+	shrink: "M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6",
+	left: "M20 12H4m7-7-7 7 7 7",
+	right: "M4 12h16m-7-7 7 7-7 7",
+	up: "M12 20V4M5 11l7-7 7 7",
+	down: "M12 4v16m-7-7 7 7 7-7",
+	x: "M6 6l12 12M6 18 18 6",
+	play: "M6 4l13 8-13 8z",
+	pause: "M6 4h3v16H6zm9 0h3v16h-3z",
+	step: "M5 5l10 7-10 7zM19 5v14",
+	back: "M4 10h10c8 0 8 10 0 10H9M10 4l-6 6 6 6",
+	reset: "M3 4v6h6M3.5 10a9 9 0 1 1 .4 6",
+	log: "M3 12a9 9 0 1 0 9-9M3 5v6h6m3-3v5l3 2",
+	rewind: "M19 5 9 12l10 7ZM5 5v14",
+	list: "M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1",
 };
-const small: CanvasStyle = { fontSize: 14, color: colors.muted, shrink: 0 };
-const control: CanvasStyle = {
-	fontSize: 15,
-	color: colors.text,
-	radius: 6,
-	minHeight: 44,
-	padding: 8,
-	background: colors.raised,
-	shrink: 0,
-};
-export const label = (
-	text: string | CanvasLabelOptions,
-	style: CanvasStyle = {},
-) => CanvasLabel(text, { ...small, ...style });
-export const heading = (
-	text: string,
-	level: 1 | 2 = 2,
-	style: CanvasStyle = {},
-) =>
-	label(
-		{ text, role: "heading", level },
-		{ fontSize: 20, color: colors.text, ...style },
-	);
-export const button = (
-	text: string | CanvasButtonOptions,
-	action: () => void,
-	style: CanvasStyle = {},
-) => CanvasButton(text, action, { ...control, ...style });
-export const field = (name: string, value: string) => {
-	const options = { label: name, value, inputMode: "numeric" as const };
-	return CanvasTextInput(options, { ...control, width: "100%", height: 44 });
-};
-export const choose = <T extends string>(
-	name: string,
-	options: readonly (readonly [T, string])[],
-	value: T,
-) =>
-	CanvasSelect(
-		options.map(([value, label]) => ({ value, label })),
-		{ label: name, value },
-		{ ...control, width: "100%", height: 44 },
-	);
+export function icon(name: string) {
+	const fill = ["play", "pause", "step", "rewind"].includes(name)
+		? 'fill="currentColor"'
+		: "";
+	return `<svg aria-hidden="true" viewBox="0 0 24 24"><path ${fill} d="${paths[name]}"/></svg>`;
+}
+export const pad = (n: number) => String(n).padStart(2, "0");
+
+function notify(id: string, message: string) {
+	const target = $(id);
+	target.textContent = message;
+	target.hidden = !message;
+}
+export function warn(message = "") {
+	const inside = dialog.open;
+	notify(inside ? "modalError" : "error", message);
+	if (message) {
+		if (inside) dialog.scrollTop = 0;
+		else $("error").scrollIntoView({ block: "nearest" });
+	}
+}
+export function showStorage(message: string) {
+	notify("storage", message);
+}
+export function guard(action: () => void) {
+	try {
+		warn();
+		action();
+	} catch (e) {
+		warn(e instanceof Error ? e.message : String(e));
+	}
+}
+export function click(id: string, action: () => void, signal?: AbortSignal) {
+	const node = btn(id);
+	node.addEventListener("click", () => guard(action), { signal });
+}
+
+function icons(container: ParentNode) {
+	for (const el of container.querySelectorAll<HTMLButtonElement>(
+		"[data-icon]",
+	)) {
+		el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon!));
+	}
+}
+export function setupUI() {
+	icons(document);
+	click("close", () => dialog.close());
+	dialog.addEventListener("click", (e) => {
+		if (e.target !== dialog) return;
+		const b = dialog.getBoundingClientRect();
+		if (
+			e.clientX < b.left ||
+			e.clientX > b.right ||
+			e.clientY < b.top ||
+			e.clientY > b.bottom
+		)
+			dialog.close();
+	});
+	dialog.addEventListener("close", () => {
+		if (!dialog.open) $("modalBody").replaceChildren();
+	});
+}
+export function modal(title: string, markup: string) {
+	notify("modalError", "");
+	$("modalTitle").textContent = title;
+	$("modalBody").innerHTML = markup;
+	if (!dialog.open) dialog.showModal();
+	dialog.scrollTop = 0;
+}
+
+export function shell(
+	view: "facility" | "puzzle",
+	code: string,
+	title: string,
+	hint: string,
+) {
+	const home = view === "facility";
+	$("app").dataset.view = view;
+	for (const id of ["log", "detail", "time"]) $(id).hidden = home;
+	for (const id of ["slot", "progress", "levels"]) $(id).hidden = !home;
+	$("sector").textContent = code;
+	$("title").textContent = title;
+	$("hint").textContent = hint;
+	$("planTitle").textContent = home ? "区画を選択" : "行動計画";
+	btn("home").innerHTML = home ? "セーブ管理" : icon("map") + "施設図";
+	$("gate").textContent = "";
+	$("phase").dataset.alert = "no";
+	$("levels").replaceChildren();
+	const controls = $("controls");
+	controls.replaceChildren();
+	if (!home) {
+		controls.append($<HTMLTemplateElement>("puzzle").content.cloneNode(true));
+		icons(controls);
+	}
+	warn();
+}

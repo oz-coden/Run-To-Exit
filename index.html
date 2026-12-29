@@ -1,1 +1,176 @@
-<!doctype html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0c1920"><meta name="description" content="2人の行動を計画し、同時に実行する脱出パズル Run To Exit。"><title>Run To Exit — 脱出計画パズル</title></head><body><div id="app" class="simpludify-safe-area"></div><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width,initial-scale=1,viewport-fit=cover"
+		/>
+		<title>Run To Exit — 管制復旧</title>
+		<meta name="theme-color" content="#0b181f" />
+		<meta
+			name="description"
+			content="2人の行動を計画し、同時に実行する脱出パズル Run To Exit。"
+		/>
+	</head>
+	<body>
+		<div class="app" id="app" inert>
+			<header>
+				<div class="wrap top">
+					<div class="brand"><i aria-hidden="true"></i>RUN TO EXIT</div>
+					<span class="chapter">第1章　管制復旧</span>
+					<nav aria-label="ゲームメニュー">
+						<button class="plain" id="home">セーブ管理</button>
+						<button
+							class="plain"
+							id="help"
+							aria-label="遊び方"
+							data-icon="help"
+						>
+							遊び方
+						</button>
+						<button
+							class="icon"
+							id="settings"
+							aria-label="文字と効果音の設定"
+							title="文字と効果音の設定"
+							data-icon="sliders"
+						></button>
+						<button
+							class="icon"
+							id="full"
+							data-icon="expand"
+							aria-label="全画面"
+							title="全画面"
+						></button>
+					</nav>
+				</div>
+			</header>
+			<p id="storage" class="wrap" role="alert" hidden></p>
+			<main class="wrap">
+				<section class="board" aria-labelledby="title">
+					<div class="roomline">
+						<span id="sector">B1</span>
+						<h1 id="title" tabindex="-1">管制復旧</h1>
+						<span id="time" hidden aria-live="off"
+							><span>STEP</span> <b id="stepnum">00</b></span
+						>
+					</div>
+					<div id="progress" hidden></div>
+					<p class="hint" id="hint"></p>
+					<div id="world" role="group" aria-label="施設の盤面"></div>
+					<div class="under">
+						<span class="live" id="phase" role="status">起動中</span
+						><span id="slot" hidden></span
+						><span class="info" id="gate" aria-live="polite"></span
+						><button id="log" class="plain" hidden data-icon="log">ログ</button>
+					</div>
+				</section>
+				<aside id="panel" aria-labelledby="planTitle">
+					<div class="panelhead">
+						<h2 id="planTitle" aria-live="polite">区画を選択</h2>
+						<button class="plain" id="detail" hidden data-icon="list">
+							<span id="detailLabel">詳細な命令</span>
+						</button>
+					</div>
+					<div id="levels" hidden></div>
+					<div id="controls"></div>
+					<p id="error" role="alert" hidden></p>
+				</aside>
+			</main>
+			<template id="puzzle"
+				><div id="play">
+					<div class="sheet" id="sheet">
+						<div class="scale" id="scale">
+							<div class="paging" id="paging">
+								<button
+									class="plain"
+									id="earlier"
+									aria-label="前の5手"
+									title="前の5手"
+									data-icon="left"
+								></button>
+								<button
+									class="plain"
+									id="later"
+									aria-label="次の5手"
+									title="次の5手"
+									data-icon="right"
+								></button>
+							</div>
+							<div id="ticks"></div>
+						</div>
+						<div id="a" class="lane"></div>
+						<div id="b" class="lane"></div>
+					</div>
+					<div class="transport" id="transport">
+						<button id="start" class="primary" data-icon="play">
+							再生開始
+						</button>
+						<button id="step" data-icon="step">1手進む</button>
+						<select id="speed" aria-label="再生速度">
+							<option value="0.5">0.5×</option>
+							<option value="1" selected>1×</option>
+							<option value="2">2×</option>
+							<option value="4">4×</option>
+						</select>
+						<span id="outcome" role="status" hidden></span>
+					</div>
+					<div id="editActions" class="pair" hidden>
+						<button class="primary" id="apply">変更を反映</button
+						><button id="cancel">取り消す</button>
+					</div>
+					<div class="pair" id="after" hidden>
+						<button id="rewind" data-icon="rewind">1つ戻す</button
+						><button id="edit">続きを編集</button
+						><button id="again" data-icon="reset">最初に戻す</button>
+					</div>
+					<div class="actionHead" id="actionHead">
+						<strong id="instruction" aria-live="polite">アオの行動を追加</strong
+						><button class="plain" id="undo" data-icon="back">1手消す</button>
+						<div id="modify" class="pair" hidden>
+							<button id="insert">前に待機</button
+							><button id="remove">1手削除</button
+							><button id="unselect">選択解除</button>
+						</div>
+					</div>
+					<div class="keys" id="keys">
+						<button
+							data-dir="left"
+							data-icon="left"
+							aria-label="左へ1歩"
+						></button
+						><button data-dir="up" data-icon="up" aria-label="上へ1歩"></button>
+						<button
+							data-dir="down"
+							data-icon="down"
+							aria-label="下へ1歩"
+						></button
+						><button
+							data-dir="right"
+							data-icon="right"
+							aria-label="右へ1歩"
+						></button>
+						<button id="wait">待機</button>
+					</div>
+					<div id="devices" class="pair"></div>
+					<div id="message" role="status" hidden></div>
+				</div>
+			</template>
+			<dialog id="dialog" aria-labelledby="modalTitle">
+				<div class="modalHead">
+					<h2 id="modalTitle"></h2>
+					<button
+						class="icon"
+						id="close"
+						aria-label="閉じる"
+						data-icon="x"
+					></button>
+				</div>
+				<p id="modalError" role="alert" hidden></p>
+				<div id="modalBody"></div>
+			</dialog>
+		</div>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

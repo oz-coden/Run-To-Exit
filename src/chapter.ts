@@ -121,7 +121,7 @@ export const rooms = freeze<Room[]>([
     stage: delayed,
     requires: [relay.id],
     lesson: "条件を使った待機",
-    hint: "合図のあとも扉は閉じたまま。「命令」で条件待機を試そう。",
+    hint: "合図のあとも扉は閉じたまま。「詳細な命令」で条件待機を試そう。",
     solution: { A: [signal, untilOpen, go(2, 4)], B: [untilOpen, go(2, 4)] },
     failure: { A: [signal, go(2, 4)], B: [wait(1), move("left", 4)] },
   },

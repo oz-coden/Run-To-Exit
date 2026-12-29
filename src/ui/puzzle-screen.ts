@@ -1,206 +1,253 @@
-import type { Game, SceneContext } from "@simpludify/web";
-import { createEffects, playbackCue } from "../audio/effects";
-import { Playback, type PlaybackChange } from "../playback";
+import type { SceneContext } from "@simpludify/web";
+import { playbackCue, type createEffects } from "../audio/effects";
 import { Board } from "../board";
 import { rooms, type Room } from "../chapter";
-import { recordClear, recordInterruption } from "../progress";
 import type { resume } from "../interruption";
+import { emptyPlan, same, type LogEntry, type Point } from "../model";
+import { Playback, type PlaybackChange } from "../playback";
+import { recordClear, recordInterruption } from "../progress";
 import type { ProgressStore } from "../storage";
-import { emptyPlan, same, type Point, type LogEntry } from "../model";
-import { createPuzzleLayout } from "./puzzle-layout";
-import { createHelp } from "./help";
-import { createMapPanel } from "./map-panel";
-import { createEditor } from "./command-editor";
-import { createQuickPlan } from "./quick-plan";
-import { createLogs } from "./log-panel";
+import { failureLabel, phase, playbackMessage } from "./playback-status";
+import { editCommands, type Mark } from "./command-editor";
+import { showHelp } from "./help";
+import { showLogs } from "./log-panel";
+import { createTimeline } from "./timeline";
+import {
+	$,
+	btn,
+	click,
+	dialog,
+	icon,
+	pad,
+	shell,
+	showStorage,
+	val,
+	warn,
+} from "./widgets";
 
 export function createScreen(
-	game: Game,
 	context: SceneContext,
 	surface: HTMLElement,
 	room: Room,
 	store: ProgressStore,
 	navigate: (room?: Room) => void,
+	effects: ReturnType<typeof createEffects>,
 	initial?: ReturnType<typeof resume>,
 ) {
 	const { stage } = room;
-	const id = stage.id;
-	const slot = store.slot;
-	const children = rooms.filter((r) => r.requires.includes(id));
-	const following = children.length === 1 ? children[0] : undefined;
-	const effects = createEffects(game, context);
-	const playback = new Playback(
+	const { signal } = context;
+	const { slot } = store;
+	const children = rooms.filter((r) => r.requires.includes(stage.id));
+	const next = children.length === 1 ? children[0] : undefined;
+	shell(
+		"puzzle",
+		stage.title.slice(0, 2),
+		stage.title.split(" / ")[1],
+		room.hint,
+	);
+	const p = new Playback(
 		stage,
 		initial?.draft ?? { plan: emptyPlan(stage), seed: 0 },
 		update,
 	);
-	const editing = createEditor({
-		selected: initial?.selected,
-		playback,
-		onChange: () => effects.play("add"),
-		onReturn: () => setTab("map"),
-		focus(node) {
-			ui.focus(node);
+	let target: Point | undefined, mark: Mark | undefined;
+	const timeline = createTimeline(
+		p,
+		initial?.selected ?? stage.people[0].id,
+		(id) => {
+			mark = undefined;
+			board.select(id);
+			board.focus(p.run?.conflict?.cells);
+			status();
 		},
-		select,
-		onEdit: render,
-	});
-
-	const quick = createQuickPlan(stage, {
-		select,
-		set: editing.setCommands,
-		details: () => setTab("editor"),
-	});
-	const map = createMapPanel(
-		playback,
-		() => setTab("editor"),
-		room.hint,
-		() => leaveRoom(following),
-		following ? "次の区画へ" : "施設図に戻る",
-		quick,
-	);
-	const log = createLogs(focusLog);
-	const { help, volume, examples, best } = createHelp(
-		room,
-		editing.load,
-		() => slot.best[id],
-		effects,
-	);
-	const { mapPanel, runNote } = map.nodes;
-	const { root, ui, tabs, fullscreen, setTab } = createPuzzleLayout(
-		game,
-		context,
-		surface,
-		{
-			map,
-			quick,
-			editor: editing.nodes.editor,
-			logs: log.nodes.logs,
-			help,
-			hasSwitches: stage.switches.length > 0,
-			initialTab: initial?.editing ? "editor" : "map",
-			leaveRoom: () => leaveRoom(),
+		() => {
+			effects.play("add");
+			status();
 		},
 	);
-	function leaveRoom(destination?: Room) {
-		try {
-			if (recordInterruption(slot, playback, editing.selected)) void store.save();
-		} catch (error) {
-			setTab("map");
-			runNote.visible = true;
-			runNote.setText((error as Error).message);
-			map.controls.scrollTo(0, 10000);
-			return;
-		}
-		playback.pause();
-		navigate(destination);
-	}
 	const board = new Board(
 		context,
 		stage,
-		playback.world,
-		select,
-		pick,
-		() => mapPanel.visible && !ui.focusedNode,
+		p.world,
+		timeline.choose,
+		(point) => {
+			target = point;
+			board.focus([point]);
+			renderTarget();
+		},
+		() => !dialog.open && surface.contains(document.activeElement),
 	);
-	function render() {
-		const changed = playback.draftChanged;
-		editing.render(changed);
-		for (const n of examples) n.enabled = !playback.editing;
-		best.visible = !!slot.best[id];
-		map.render(changed, playback.draft.plan, editing.selected);
+
+	function leave(to?: Room) {
+		pause();
+		if (recordInterruption(slot, p, timeline.selected)) void store.save();
+		navigate(to);
 	}
-	function select(id: string) {
-		editing.select(id);
-		board.select(id);
-		board.focus(playback.run?.conflict?.cells);
-		render();
+	function pause() {
+		if (!p.paused) {
+			p.pause();
+			status();
+		}
 	}
-	function pick(point: Point) {
-		editing.pick(
-			point,
-			playback.world.people.some((p) => !p.escaped && same(p, point)),
+	function renderTarget() {
+		const labels: string[] = p.world.doors.map((d) =>
+			d.open ? "ゲート開放" : "ゲート閉鎖",
 		);
-		board.focus([point]);
+		if (target) labels.push(`(${target.x}, ${target.y})`);
+		const label = labels.join(" · ");
+		if ($("gate").textContent !== label) $("gate").textContent = label;
 	}
 	function focusLog(entry: LogEntry) {
-		const run = playback.run;
 		const actor = entry.actors[0];
+		if (actor && p.canEdit(actor)) timeline.choose(actor);
 		const index =
 			entry.command ??
 			(entry.kind === "conflict"
-				? run?.conflict?.commands.find((c) => c.actor === actor)?.index
+				? p.run?.conflict?.commands.find((c) => c.actor === actor)?.index
 				: undefined);
-
-		if (actor) {
-			editing.select(actor);
-			board.select(actor);
-		}
-		editing.highlight(actor && index !== undefined ? { actor, index } : null);
+		mark =
+			actor && index !== undefined
+				? { actor, index, step: entry.step }
+				: undefined;
 		board.focus(entry.cells);
-		render();
-		// The fixed snapshot remains the authoritative instruction when the draft has changed.
-		if (entry.command !== undefined)
-			runNote.setText(
-				`Step ${entry.step}：${entry.text} / 実行時の命令 ${entry.command + 1}。編集中の計画とは別の記録です。`,
-			);
+		status();
 	}
-
+	function status() {
+		const { world, run, editing } = p;
+		const conflict = run?.conflict,
+			live = !!run && !editing;
+		const n = world.step;
+		$("stepnum").textContent = pad(n);
+		const state = phase(p);
+		if ($("phase").textContent !== state) $("phase").textContent = state;
+		$("phase").dataset.alert = conflict && !editing ? "yes" : "no";
+		renderTarget();
+		const info = playbackMessage(p, mark),
+			message = $("message");
+		message.hidden = !info;
+		if (message.textContent !== info) message.textContent = info;
+		message.classList.toggle("warn", !!conflict && !editing);
+		$("editActions").hidden = !editing;
+		$("after").hidden = !live || !p.paused;
+		btn("rewind").disabled = !n && !conflict;
+		btn("edit").hidden = !!conflict || world.cleared;
+		$("transport").hidden = !!editing;
+		btn("start").innerHTML = world.cleared
+			? (next ? "次の区画へ" : "施設図に戻る") + icon("right")
+			: conflict
+				? "ここから編集"
+				: !p.paused
+					? icon("pause") + "一時停止"
+					: icon("play") + (run ? "再開" : "再生開始");
+		const finished = world.cleared || !!conflict;
+		btn("step").hidden = $("speed").hidden = finished;
+		const outcome = $("outcome");
+		outcome.hidden = !finished;
+		outcome.classList.toggle("warn", !!conflict);
+		const result = conflict
+			? failureLabel(conflict)
+			: world.cleared
+				? "ベスト " + slot.best[stage.id].step + "手"
+				: "";
+		if (outcome.textContent !== result) outcome.textContent = result;
+		btn("step").disabled = !p.paused;
+		$("detailLabel").textContent = live ? "実行中の命令" : "詳細な命令";
+	}
 	function update(change: PlaybackChange) {
-		editing.sync(change);
-		if (change === "step" && playback.run?.state.cleared) {
-			recordClear(slot, playback.run);
+		const focused = document.activeElement;
+		if (change === "step" && p.run?.state.cleared) {
+			recordClear(slot, p.run);
+			recordInterruption(slot, p, timeline.selected);
 			void store.save().then(() => {
-				if (!context.signal.aborted && store.warning) {
-					runNote.visible = true;
-					runNote.setText(store.warning);
-				}
+				if (!signal.aborted) showStorage(store.warning);
 			});
 		}
-		if (playback.run)
-			effects.play(playbackCue(change, playback.run, playback.paused));
-		if (change !== "controls" && change !== "editing") {
-			const animated = change === "step" || change === "limit";
-			if (!animated) editing.clearHighlight();
-			board.sync(playback.world, animated, 0.25 / playback.speed);
-			board.focus(playback.run?.conflict?.cells);
-			log.render(playback.run, !animated);
-		}
-		render();
-		if (
-			change === "rewind" ||
-			change === "revised" ||
-			playback.run?.conflict ||
-			playback.world.cleared
-		)
-			map.controls.scrollTo(0, 0);
-		if (change === "limit")
-			runNote.setText(
-				`${playback.world.step}ステップで一時停止。「再開」または「1手進む」で続けられます。`,
+		if (p.run) effects.play(playbackCue(change, p.run, p.paused));
+		if (change !== "editing" && change !== "controls") {
+			mark = undefined;
+			board.sync(
+				p.world,
+				change === "step" || change === "limit",
+				0.25 / p.speed,
 			);
+			board.focus(p.run?.conflict?.cells);
+		}
+		timeline.sync();
+		status();
+		if (
+			focused instanceof HTMLButtonElement &&
+			!dialog.open &&
+			$("controls").contains(focused) &&
+			(focused.disabled || !focused.getClientRects().length)
+		) {
+			(p.editing
+				? $(timeline.selected.toLowerCase()).querySelector<HTMLButtonElement>(
+						".person",
+					)!
+				: btn("start")
+			).focus({ preventScroll: true });
+		}
+		if (change === "limit")
+			warn(p.world.step + "手で一時停止しました。「再開」で続けられます。");
 	}
-	board.select(editing.selected);
-	board.focus();
-	render();
-	log.render(null, true);
-	if (initial) {
-		map.nodes.speed.value = map.nodes.speed.options.find(
-			(item) => Number(item.value) === initial.speed,
-		)?.value;
-		playback.restore(initial.run, initial.speed, initial.editing);
-	}
-	context.onDeactivate(() => playback.pause());
-	context.onUpdate((seconds) => playback.advance(seconds));
-	return {
-		root,
-		quickPanel: quick.panel,
-		ui,
-		tabs,
-		fullscreen,
-		help,
-		volume,
-		...map.nodes,
-		...editing.nodes,
-		...log.nodes,
+
+	click("home", () => leave(), signal);
+	click(
+		"log",
+		() => {
+			pause();
+			showLogs(p, focusLog);
+		},
+		signal,
+	);
+	click(
+		"detail",
+		() => {
+			pause();
+			const cursor = target;
+			const occupied =
+				cursor && p.world.people.some((a) => !a.escaped && same(a, cursor));
+			editCommands(p, timeline, occupied ? undefined : cursor, mark);
+		},
+		signal,
+	);
+	click(
+		"help",
+		() => {
+			pause();
+			showHelp({
+				room,
+				best: slot.best[stage.id],
+				editing: !!p.editing,
+				live: !!p.run,
+				load: timeline.load,
+			});
+		},
+		signal,
+	);
+	click("settings", pause, signal);
+	click("start", () => {
+		if (p.world.cleared) leave(next);
+		else if (p.run?.conflict) p.beginEdit();
+		else p.toggle();
+	});
+	click("step", () => p.step());
+	click("edit", () => p.beginEdit());
+	click("rewind", () => p.rewind());
+	click("apply", () => p.finishEdit(true));
+	click("cancel", () => p.finishEdit(false));
+	click("again", () => p.restore(null, p.speed, null));
+	$("speed").onchange = () => {
+		p.speed = Number(val("speed"));
 	};
+	$<HTMLSelectElement>("speed").value = String(initial?.speed ?? p.speed);
+	board.select(timeline.selected);
+	board.focus();
+	if (initial) p.restore(initial.run, initial.speed, initial.editing);
+	else {
+		timeline.sync();
+		status();
+	}
+	context.onDeactivate(pause);
+	context.onUpdate((dt) => p.advance(dt));
 }

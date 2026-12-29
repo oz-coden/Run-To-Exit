@@ -9,6 +9,7 @@ import {
 } from "../../src/model";
 import {
   futurePlan,
+  committedActions,
   reviseRun,
   actionAt,
   editAction,
@@ -158,11 +159,7 @@ it("keeps the edit paused and isolated, validates before committing, and repairs
 });
 it("seeks outside the history ring, including idle actors, without intermediate notifications", () => {
   const notify = vi.fn();
-  const p = new Playback(
-    stage,
-    { plan: emptyPlan(stage), seed: 12 },
-    notify,
-  );
+  const p = new Playback(stage, { plan: emptyPlan(stage), seed: 12 }, notify);
   for (let i = 0; i < 450; i++) p.step();
   notify.mockClear();
   p.seek(-1);
@@ -231,4 +228,38 @@ it("allows a full detailed command to replace one action in a long wait", () => 
   for (let n = 4; n < 8; n++) stepRun(next);
   expect(next.state.people[0].x).toBe(3);
   expect(next.state.step).toBe(8);
+});
+
+it("reads actions at either edge of the visible window, including turns in a route", () => {
+  const run = route({ A: [{ kind: "go", x: 8, y: 1 }, wait(2)] }, 10);
+  const history = committedActions(run, 2, 10);
+  expect(history.get(1)).toBeUndefined();
+  expect(history.get(2)?.get("A")).toEqual(up);
+  expect(history.get(3)?.get("A")).toEqual(right(1));
+  expect(history.get(9)?.get("A")).toEqual(right(1));
+  expect(history.get(10)?.get("A")).toEqual(wait(2));
+  expect(committedActions(run, 6, 6).get(6)?.get("A")).toEqual(right(1));
+  rewindRun(run);
+  expect(committedActions(run, 10, 14).size).toBe(0);
+});
+
+it("never turns failed, idle or post-escape steps into movement", () => {
+  const failed = startRun(stage, collisionExample);
+  stepRun(failed);
+  expect(committedActions(failed, 1, 1).size).toBe(0);
+  const run = startRun(stage, solution);
+  for (let i = 0; i < 9; i++) stepRun(run);
+  const steps = committedActions(run, 1, 9);
+  expect(steps.get(1)?.get("B")).toMatchObject({
+    kind: "interact",
+    target: "s2",
+  });
+  expect(steps.get(7)?.get("A")).toEqual(right(1));
+  expect(steps.get(8)?.has("A")).toBe(false);
+  expect(steps.get(9)?.get("B")).toEqual(right(1));
+  const idle = route({ A: [{ kind: "go", x: 1, y: 3 }] }, 3);
+  expect(committedActions(idle, 1, 3).get(1)?.get("A")).toMatchObject({
+    kind: "go",
+  });
+  expect(committedActions(idle, 2, 3).size).toBe(0);
 });

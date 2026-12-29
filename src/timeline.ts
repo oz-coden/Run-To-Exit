@@ -6,6 +6,7 @@ import {
   type Command,
   type Direction,
   type PersonState,
+  type Point,
   type Plan,
   type Run,
 } from "./model";
@@ -100,18 +101,54 @@ function checkSize(program: Command[]) {
     );
 }
 
+function moveBetween(from: Point, to: Point): Command {
+  const direction = (Object.keys(directions) as Direction[]).find(
+    (d) =>
+      from.x + directions[d].x === to.x && from.y + directions[d].y === to.y,
+  );
+  if (!direction) throw new Error("移動経路が不正です。");
+  return { kind: "move", direction, count: 1 };
+}
+
+// A route advances on every committed tick. Its origin is either its start
+// event or the preceding tick's move. Never expand or replay the entire run.
+export function committedActions(run: Run, first: number, last: number) {
+  const { logs, plan } = run;
+  const positions = new Map<string, Point>();
+  const actions = new Map<number, Map<string, Command>>();
+  let low = 0,
+    high = logs.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (logs[mid].step < first - 1) low = mid + 1;
+    else high = mid;
+  }
+  for (let i = low; i < logs.length && logs[i].step <= last; i++) {
+    const { actors, command, cells, kind, step } = logs[i];
+    if (command === undefined || kind === "complete") continue;
+    const id = actors[0];
+    const prev = positions.get(id);
+    if (kind === "start" || kind === "move") positions.set(id, cells[0]);
+    if (step < first) continue;
+    const action = plan[id][command];
+    const row = actions.get(step) ?? new Map<string, Command>();
+    row.set(
+      id,
+      kind === "move" && action.kind === "go" && prev
+        ? moveBetween(prev, cells[0])
+        : action,
+    );
+    actions.set(step, row);
+  }
+  return actions;
+}
+
 function routeTail(p: PersonState) {
   const tail: Command[] = [];
   let prev = { x: p.x, y: p.y };
   for (let i = p.progress; i < p.path!.length; i++) {
     const next = p.path![i];
-    const direction = (Object.keys(directions) as Direction[]).find(
-      (d) =>
-        prev.x + directions[d].x === next.x &&
-        prev.y + directions[d].y === next.y,
-    );
-    if (!direction) throw new Error("移動経路が不正です。");
-    appendAction(tail, { kind: "move", direction, count: 1 });
+    appendAction(tail, moveBetween(prev, next));
     prev = next;
   }
   return tail;
