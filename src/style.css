@@ -1,17 +1,149 @@
-/* The document supplies only the mounting surface; game layout belongs to Canvas UI. */
-html,
+:root {
+	color-scheme: dark;
+	--sky: #7bdbf3;
+	--amber: #ffc385;
+	--accent: #8df1cc;
+	--base: #0b181f;
+	--surface: #13262f;
+	--soft: #1d3440;
+	--hover: #284654;
+	--muted: #b0c7ce;
+	--line: #2a404a;
+	--ink: #eef7f7;
+	font:
+		100%/1.55 system-ui,
+		"Hiragino Sans",
+		"Yu Gothic UI",
+		"Meiryo",
+		sans-serif;
+	color: var(--ink);
+	background: var(--base);
+	font-synthesis: none;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+* {
+	box-sizing: border-box;
+}
 body,
-#app {
-	width: 100%;
-	height: 100%;
+h1,
+h2,
+h3,
+p {
 	margin: 0;
-	overflow: hidden;
-	background: #0c1920;
 }
 body {
-	height: 100dvh;
+	min-width: 0;
 }
-#app > .simpludify {
-	min-height: 0;
-	border-radius: 0;
+[hidden] {
+	display: none !important;
+}
+.app {
+	padding: env(safe-area-inset-top) env(safe-area-inset-right)
+		env(safe-area-inset-bottom) env(safe-area-inset-left);
+	min-height: 100dvh;
+	background:
+		radial-gradient(ellipse at 30% 52%, #11273150, transparent 68%), var(--base);
+}
+button,
+input,
+select {
+	font: inherit;
+	color: inherit;
+	accent-color: var(--accent);
+}
+button,
+select,
+input {
+	min-width: 0;
+	min-height: 44px;
+	border: 1px solid #ffffff0c;
+	border-radius: 9px;
+	background: var(--soft);
+	padding: 0.5rem 0.75rem;
+	line-height: 1.35;
+}
+button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	cursor: pointer;
+	font-size: 0.9375rem;
+	font-weight: 600;
+	touch-action: manipulation;
+	transition:
+		background 0.13s,
+		color 0.13s,
+		border-color 0.13s;
+}
+button:not(:disabled):hover {
+	background: var(--hover);
+}
+button:active:not(:disabled) {
+	background: #385362;
+}
+button:disabled {
+	opacity: 0.44;
+	cursor: default;
+}
+select {
+	cursor: pointer;
+}
+:focus-visible,
+#world > .simpludify:focus-visible {
+	outline: 2px solid #fbda91;
+	outline-offset: 2px;
+}
+svg {
+	width: 1.17em;
+	height: 1.17em;
+	flex: none;
+	stroke: currentColor;
+	stroke-width: 1.85;
+	fill: none;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+button.primary {
+	color: #0a2d25;
+	background: var(--accent);
+	border-color: var(--accent);
+	font-weight: 750;
+}
+button.primary:hover:not(:disabled) {
+	background: #b1f9df;
+}
+button.plain,
+button.icon {
+	border-color: transparent;
+	color: var(--muted);
+	background: transparent;
+}
+button.plain {
+	padding: 0.37rem 0.55rem;
+	font-size: 0.875rem;
+	font-weight: 550;
+}
+button.icon {
+	width: 42px;
+	height: 42px;
+	min-height: 42px;
+	padding: 0;
+	font-size: 1.08rem;
+}
+button:is(.icon, .plain):hover:not(:disabled) {
+	color: var(--ink);
+	background: #233c47;
+}
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition: none !important;
+	}
+}
+#title:focus {
+	outline: none;
+}
+html:fullscreen {
+	overflow: auto;
 }

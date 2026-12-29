@@ -1,349 +1,186 @@
-import { createTimeline } from "./timeline";
-import type { Playback, PlaybackChange } from "../playback";
-import { sameCommand } from "../model/commands";
-import {
-	CanvasColumn,
-	CanvasRow,
-	CanvasScroll,
-	type CanvasNode,
-} from "@simpludify/web";
+import { commandText, type Point, type Run } from "../model";
 import { draftCodec } from "../plans";
-import { commandText, type Command, type Plan } from "../model";
-import { button, colors, label, heading } from "./widgets";
-import { createCommandForm } from "./command-form";
-import { createExecutionPlan, type Mark } from "./execution-plan";
+import type { Playback } from "../playback";
+import type { Timeline } from "./timeline";
+import { commandForm } from "./command-form";
+import { $, click, dialog, guard, icon, modal, pad } from "./widgets";
 
-export function createEditor(options: {
-	focus(node: CanvasNode): void;
-	select(id: string): void;
-	onEdit(): void;
-	playback: Playback;
-	selected?: string;
-	onChange(): void;
-	onReturn(): void;
-}) {
-	const { playback } = options;
-	const { stage } = playback;
-	let selected = options.selected ?? stage.people[0].id;
-	const saves = draftCodec(stage);
-	let highlighted: Mark | null = null;
-	const draftBadge = label("編集中");
-	const title = heading("行動計画");
-	const writable = (id: string) => playback.canEdit(id);
-	const editNotice = label(
-		{ text: "", role: "status" },
-		{ color: colors.mint },
-	);
-	const editError = label({ text: "", role: "alert" }, { color: 0xffb2a6 });
-	const commitFuture = button("変更を反映", () => finish(true), {
-		background: colors.mint,
-		color: colors.ink,
-		grow: 1,
-	});
-	const cancelFuture = button("取り消す", () => finish(false), { grow: 1 });
-	const editBar = CanvasColumn(
-		[
-			editNotice,
-			CanvasRow([commitFuture, cancelFuture], { gap: 6, shrink: 0 }),
-			editError,
-		],
-		{ gap: 6, shrink: 0 },
-	);
-	editBar.visible = false;
-	function setCommands(items: Command[], append = false) {
-		playback.setCommands(selected, items);
-		draftEdited(append);
-	}
-	const timeline = createTimeline(stage, {
-		program: () => playback.editablePlan,
-		actor: () => selected,
-		select: options.select,
-		writable,
-		choice(step) {
-			add.setText(
-				step === null ? "＋ 命令を追加" : `Step ${step} をこの命令に変更`,
-			);
-		},
-		update: setCommands,
-	});
-	function finish(apply: boolean) {
-		try {
-			playback.finishEdit(apply);
-			options.onReturn();
-		} catch (e) {
-			editError.visible = true;
-			editError.setText((e as Error).message);
-			editor.scrollTo(0, 0);
-		}
-	}
+export interface Mark {
+	actor: string;
+	index: number;
+	step: number;
+}
 
-	const form = createCommandForm(
-		stage,
-		() => selected,
-		(command) => {
-			if (!timeline.replace(command))
-				setCommands([...playback.editablePlan[selected], command], true);
-		},
-		options.focus,
-	);
-	const { target, kind, error, add } = form.nodes;
-	const commands = CanvasColumn([], { gap: 6, shrink: 0 });
-	const execution = createExecutionPlan(() => ({
-		run: playback.run,
-		highlighted,
-	}));
-	const { snapshot, snapshotToggle } = execution;
-	const peopleButtons = stage.people.map((p) =>
-		button(`${p.id} ${p.name}`, () => options.select(p.id), { grow: 1 }),
-	);
-	const saveStatus = label({ text: "", role: "status" });
-	const save = button("計画を保存", () => {
-		try {
-			const { plan, seed } = playback.draft;
-			saves.save(localStorage, plan, seed);
-			saveStatus.setText("このブラウザに下書きを保存しました。");
-		} catch {
-			saveStatus.setText(
-				"保存できませんでした。ブラウザの保存設定を確認してください。",
-			);
-		}
-	});
-	const restore = button("計画を読込", () => {
-		try {
-			const saved = saves.load(localStorage);
-			if (!saved) return saveStatus.setText("保存された計画はありません。");
-			load(saved.plan, saved.seed);
-			saveStatus.setText("下書きを復元しました。再実行で反映されます。");
-		} catch {
-			saveStatus.setText("読み込めませんでした。下書きはそのままです。");
-		}
-	});
-	const storage = CanvasRow([save, restore], { gap: 6, wrap: true, shrink: 0 });
-	const input = CanvasColumn(
-		[label("詳細な命令"), kind, ...form.fields.values(), error, add],
-		{ gap: 6, shrink: 0 },
-	);
-	const copy = button("実行計画を下書きにコピー", () => {
-		const { run } = playback;
-		if (run) load(run.plan, run.seed);
-	});
-	copy.visible = false;
-	const editor = CanvasScroll(
-		[
-			title,
-			editBar,
-			draftBadge,
-			CanvasRow(peopleButtons, { gap: 8, shrink: 0 }),
-			timeline.panel,
-			target,
-			input,
-			heading("命令リスト", 2, { fontSize: 16 }),
-			commands,
-			copy,
-			snapshotToggle,
-			snapshot,
-			storage,
-			saveStatus,
-		],
-		{ grow: 1, minWidth: 0, padding: 12, gap: 10, background: colors.surface },
-	);
-
-	function draftEdited(append = false) {
-		editError.visible = false;
-		highlighted = null;
-		rebuildRows(append);
-		options.onChange();
-		options.onEdit();
+// Read only the fixed plan. A newer restart draft may have unrelated commands.
+function describeStep(run: Run) {
+	if (run.state.cleared) return "全員脱出！";
+	const conflict = run.conflict;
+	if (conflict) {
+		const actions = conflict.commands.map(({ actor, index, command }) =>
+			command
+				? `${actor} 命令${index + 1} · ${commandText(command)}`
+				: `${actor} 命令なし`,
+		);
+		return [
+			`${conflict.step}手目で停止 · ${conflict.message}`,
+			...actions,
+		].join("\n");
 	}
-	const load = (plan: Plan, nextSeed = 0) => {
-		if (!playback.loadDraft(plan, nextSeed)) return;
-		draftEdited();
-		timeline.reset(0, true);
-	};
-	function sync(change: PlaybackChange) {
-		const revising = !!playback.editing;
-		if (change !== "editing" && change !== "revised" && change !== "reset")
-			return;
-		if (change === "reset" && !revising && !editBar.visible) return;
-		if (revising) {
-			if (!writable(selected))
-				options.select(playback.world.people.find((p) => !p.escaped)!.id);
-			editNotice.setText(
-				`Step ${playback.world.step} まで確定。次の行動から編集します。${playback.draftChanged ? "別の下書きは保持します。" : ""}`,
-			);
-		}
-		editError.visible = false;
-		editError.setText("");
-		editBar.visible = revising;
-		storage.visible = saveStatus.visible = !revising;
-		title.setText(revising ? "続きの編集" : "行動計画");
-		highlighted = null;
-		rebuildRows();
-		timeline.reset(revising ? playback.world.step : 0, true);
-		editor.scrollTo(0, 0);
-	}
-	// Keep row identity across simulation updates.
-	let commandRows: {
-		row: CanvasNode;
-		actions: CanvasNode[];
-		command: Command;
-	}[] = [];
+	const actions = run.state.people.map((person) => {
+		const { id, pc, progress } = person;
+		if (person.escaped) return id + " 脱出済み";
+		const c = run.plan[id][pc];
+		if (!c) return id + " 命令なし";
+		const remaining =
+			c.kind === "move"
+				? { ...c, count: c.count - progress }
+				: c.kind === "wait"
+					? { ...c, steps: c.steps - progress }
+					: c;
+		return id + " " + commandText(remaining);
+	});
+	return [`次の${run.state.step + 1}手目`, ...actions].join("\n");
+}
 
-	let painted: CanvasNode[] = [];
-	function rebuildRows(append = false) {
-		input.visible = writable(selected);
-		const items = playback.editablePlan[selected];
-		timeline.reset(playback.editing ? playback.world.step : 0);
-		if (append && commandRows.length)
-			commandRows[commandRows.length - 1].actions[1].enabled = true;
-		else {
-			// clear() disposes every child, including the highlighted rows.
-			painted = [];
-			commands.clear();
-			commandRows = [];
+export function editCommands(
+	p: Playback,
+	timeline: Timeline,
+	target: Point | undefined,
+	mark?: Mark,
+) {
+	const { stage, run, editing } = p;
+	const codec = draftCodec(stage);
+	function show(snapshot: boolean) {
+		const person = timeline.selected;
+		const list = snapshot ? run!.plan[person] : p.editablePlan[person];
+		modal(
+			snapshot
+				? "実行中の命令"
+				: editing
+					? "続きの命令"
+					: run
+						? "次回用の下書き"
+						: "詳細な命令",
+			`
+   <div class="pair" id="people"></div>
+   ${run && !editing ? `<button class="entry" id="switchPlan">${snapshot ? "次回用の下書きを編集" : "実行中の命令を確認"}</button>` : ""}
+   ${snapshot ? '<p id="positions"></p><p id="upcoming"></p>' : '<form id="form" novalidate></form>'}
+   <h3>命令一覧 · ${list.length}件</h3><div id="rows"></div>
+   ${
+			editing
+				? ""
+				: `<div class="pair">
+    ${snapshot ? '<button id="copyPlan">実行計画を下書きにコピー</button>' : '<button id="save">計画を保存</button><button id="restore">計画を読込</button>'}
+   </div><p role="status" id="saveStatus"></p>`
+		}`,
+		);
+		for (const actor of stage.people) {
+			const b = document.createElement("button");
+			b.setAttribute("aria-pressed", String(actor.id === person));
+			b.textContent = actor.id + " " + actor.name;
+			b.disabled = !p.canEdit(actor.id);
+			b.onclick = () => {
+				timeline.choose(actor.id);
+				show(snapshot);
+				$("people")
+					.querySelector<HTMLButtonElement>("[aria-pressed=true]")
+					?.focus();
+			};
+			$("people").append(b);
 		}
-		const start = commandRows.length;
-		commandRows.push(
-			...items.slice(start).map((command, offset) => {
-				const index = start + offset;
-				const text = label(`${index + 1}. ${commandText(command)}`, {
-					color: colors.text,
+		if (run && !editing)
+			click("switchPlan", () => {
+				show(!snapshot);
+				$("switchPlan").focus();
+			});
+		if (snapshot && run) {
+			$("upcoming").textContent = describeStep(run);
+			$("positions").textContent = p.world.people
+				.map((a) => a.id + " " + (a.escaped ? "脱出済み" : `(${a.x}, ${a.y})`))
+				.join("　");
+			click("copyPlan", () => {
+				timeline.load(run.plan, run.seed);
+				show(false);
+				$("saveStatus").textContent = "実行計画を下書きにコピーしました。";
+			});
+		} else {
+			commandForm(stage, person, target, timeline.step, (item) => {
+				timeline.add(item, false);
+				dialog.close();
+			});
+			if (!editing) {
+				click("save", () => {
+					try {
+						codec.save(localStorage, p.draft.plan, p.draft.seed);
+					} catch {
+						throw Error(
+							"保存できませんでした。ブラウザの保存設定を確認してください。",
+						);
+					}
+					$("saveStatus").textContent = "このブラウザに下書きを保存しました。";
 				});
-				const actions = (
-					[
-						[-1, "上へ移動", "↑ 上へ"],
-						[1, "下へ移動", "↓ 下へ"],
-						[0, "削除", "× 削除"],
-					] as const
-				).map(([delta, title, caption]) => {
-					const action = button(
-						{
-							text: caption,
-							accessibleName: `命令 ${index + 1} を${title}`,
-						},
-						() => {
-							const items = playback.editablePlan[selected].slice();
-							if (!delta) items.splice(index, 1);
-							else
-								[items[index], items[index + delta]] = [
-									items[index + delta],
-									items[index],
-								];
-							setCommands(items);
-							const at = Math.max(
-								0,
-								Math.min(commandRows.length - 1, index + delta),
-							);
+				click("restore", () => {
+					try {
+						const saved = codec.load(localStorage);
+						if (!saved) {
+							$("saveStatus").textContent = "保存された計画はありません。";
+							return;
+						}
+						timeline.load(saved.plan, saved.seed);
+					} catch {
+						throw Error("読み込めませんでした。下書きはそのままです。");
+					}
+					show(false);
+					$("saveStatus").textContent = "下書きを復元しました。";
+				});
+			}
+		}
+		const rows = $("rows");
+		if (!list.length) rows.textContent = "まだ命令はありません。";
+		list.forEach((item, index) => {
+			const row = document.createElement("div");
+			row.className = "line";
+			const label = document.createElement("span");
+			label.textContent = pad(index + 1) + "　" + commandText(item);
+			row.append(label);
+			if (snapshot) {
+				const current = p.world.people.find((a) => a.id === person);
+				if (current?.pc === index && !current.escaped)
+					row.setAttribute("aria-current", "step");
+				if (mark?.actor === person && mark.index === index)
+					row.classList.add("highlight");
+			} else
+				for (const [delta, title, symbol] of [
+					[-1, "上へ移動", "up"],
+					[1, "下へ移動", "down"],
+					[0, "削除", "x"],
+				] as const) {
+					const b = document.createElement("button");
+					b.innerHTML = icon(symbol);
+					b.setAttribute("aria-label", `命令 ${index + 1} を${title}`);
+					b.disabled = !list[index + delta];
+					b.onclick = () =>
+						guard(() => {
+							const next = list.slice(),
+								[removed] = next.splice(index, 1);
+							if (delta) next.splice(index + delta, 0, removed);
+							const top = dialog.scrollTop;
+							timeline.setCommands(next);
+							show(false);
+							dialog.scrollTop = top;
+							const at = Math.min(next.length - 1, index + delta);
 							const focus =
-								commandRows[at]?.actions.find((n) => n.enabled) ?? add;
-							options.focus(focus);
-						},
-						{ grow: 1, shrink: 1, padding: 6, fontSize: 12, minWidth: 0 },
-					);
-					action.enabled =
-						!(delta === -1 && index === 0) &&
-						!(delta === 1 && index === items.length - 1);
-					return action;
-				});
-				const row = CanvasColumn(
-					[text, CanvasRow(actions, { gap: 4, shrink: 0 })],
-					{ gap: 6, padding: 8, background: colors.raised, shrink: 0 },
-				);
-				commands.add(row);
-				return { row, actions, command };
-			}),
-		);
-		if (!commandRows.length)
-			commands.add(
-				label("まだ命令がありません。矢印か詳細な命令から追加できます。"),
-			);
-		peopleButtons.forEach((node, i) =>
-			node.setStyle({
-				background:
-					stage.people[i].id === selected
-						? stage.people[i].color
-						: colors.raised,
-				color: stage.people[i].id === selected ? colors.ink : colors.text,
-			}),
-		);
+								$("rows").children[at]?.querySelector<HTMLButtonElement>(
+									"button:enabled",
+								);
+							(focus ?? $("form").querySelector("button")!).focus();
+						});
+					row.append(b);
+				}
+			rows.append(row);
+		});
+		if (snapshot)
+			rows.querySelector(".highlight")?.scrollIntoView({ block: "center" });
 	}
-
-	function renderCommands(planChanged: boolean) {
-		const { run } = playback;
-		for (const node of painted) node.setStyle({ background: colors.raised });
-		painted = [];
-		function paint(index: number | undefined, background: number) {
-			if (index === undefined) return;
-			const row = commandRows[index];
-			const command = run?.plan[selected]?.[index];
-			if (
-				row &&
-				command &&
-				(!planChanged || sameCommand(command, row.command))
-			) {
-				row.row.setStyle({ background });
-				painted.push(row.row);
-			}
-		}
-		if (playback.editing) return;
-		paint(run?.state.people.find((p) => p.id === selected)?.pc, 0x345f63);
-		if (highlighted?.actor === selected) paint(highlighted.index, 0x685237);
-	}
-	function render(planChanged: boolean) {
-		const { run, editing, editablePlan } = playback;
-		const scope = editing
-			? "未実行の行動"
-			: planChanged
-				? "次回用の変更あり"
-				: run
-					? "再実行用の下書き"
-					: "編集中";
-		draftBadge.setText(
-			`${selected}  /  ${editablePlan[selected].length}命令  ·  ${scope}`,
-		);
-		copy.visible = planChanged && !editing;
-		renderCommands(planChanged);
-		execution.render();
-	}
-	rebuildRows();
-	return {
-		nodes: {
-			editor,
-			commands,
-			snapshot,
-			draftBadge,
-			timeline: timeline.panel,
-			quick: timeline.actions,
-			commitFuture,
-			cancelFuture,
-			editError,
-			peopleButtons,
-			save,
-			restore,
-			saveStatus,
-			...form.nodes,
-		},
-		get selected() {
-			return selected;
-		},
-		setCommands,
-		sync,
-		load,
-		render,
-		pick: form.pick,
-		select(id: string) {
-			highlighted = null;
-			if (selected !== id) {
-				selected = id;
-				rebuildRows();
-			}
-		},
-		clearHighlight() {
-			highlighted = null;
-		},
-		highlight(mark: Mark | null) {
-			highlighted = mark;
-			execution.reveal();
-		},
-	};
+	show(!!run && !editing);
 }

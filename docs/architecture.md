@@ -18,23 +18,20 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。ブラウ�
 | `src/model/snapshots.ts`, `run.ts` | 変更した行の複製、確定した世界と履歴、確定ステップの再計算 |
 | `src/plans.ts` | 命令のスキーマ、保存形式、ステージと規則の照合 |
 | `src/planning-room.ts` | 二人の編集権限、承認、再接続の検証用管理側 |
-| `src/display.ts` | 利用可能な幅・高さに応じた表示モードの選択 |
+| `index.html`、`src/style.css`、`src/ui/*.css` | 画面の構造、盤面の表示領域、操作欄と画面サイズ別の配置 |
 | `src/stage.ts`、`src/chapter.ts` | 既存区画の定義、章の進行条件、各区画の導入文・地形・設備・人物・攻略例・失敗例 |
 | `src/progress.ts`、`src/storage.ts` | スロットの管理、成功計画、中断データの登録・削除、IndexedDB トランザクション |
 | `src/interruption.ts` | 中断データの作成・検証、実行の復元、旧規則の衝突の再判定 |
 | `src/ui/facility.ts`、`plan-view.ts`、`slot-manager.ts` | 施設図、区画選択とセーブ管理 |
 | `src/board.ts` | Tilemap、SpriteSheet、人物ActorとComponent、補間、PointerEventとScene所有のAction入力 |
-| `src/main.ts` | Game の起動、エラー表示の接続、終了 |
+| `src/main.ts` | Game の起動、シーン遷移、全画面制御、エラー表示、終了 |
 | `src/timeline.ts` | 行動単位の参照・編集、命令の再構成、履歴の再計算 |
 | `src/ui/timeline.ts` | 5ステップ単位の表示、行動の選択と置換 |
 | `src/audio/cues.ts`、`effects.ts` | 波形の生成、イベントの優先順位、音量とシーンに属する音源 |
 | `src/playback.ts` | 再実行用の下書き、実行中の Run、続きの編集、StepClock による再生・停止・巻き戻し |
 | `src/ui/puzzle-screen.ts` | 盤面と各パネルの接続、実行イベントの描画・効果音・進行保存への振り分け |
-| `src/ui/puzzle-layout.ts` | タブ、全画面制御、表示領域に応じたパネルの配置 |
-| `src/ui/map-panel.ts` | 盤面領域、再生ボタン、実行結果 |
 | `src/ui/command-form.ts` | 命令入力と検証、マップからの座標指定 |
-| `src/ui/command-editor.ts` | 命令の入力と一覧、手動の保存・読込、実行計画との差分と強調表示 |
-| `src/ui/execution-plan.ts` | 固定した実行計画の閲覧とログに対応する命令の強調 |
+| `src/ui/command-editor.ts` | 命令一覧の編集、下書きの保存と読込、実行計画の閲覧とログに対応する命令の強調 |
 | `src/ui/log-panel.ts` | ログの絞り込み、ページ移動、イベント選択 |
 | `src/ui/help.ts`、`src/ui/widgets.ts` | 操作説明、共通の表示部品 |
 | `src/assets/*.svg` | 独自に作成したタイルと人物の図形 |
@@ -69,23 +66,23 @@ IndexedDB `run-to-exit` の `progress` ストアに、版、スロット、選�
 
 ## Simpludifyとゲーム時間
 
-Gameの `scene('puzzle', setup)` でマップ、Actor、Canvas UI、購読、描画更新を所有する。`await game.run('facility')` の成功後に再生操作を有効化する。Worldの初期化と再実行はモデルを交換するため、シーン全体を作り直す必要がない。E2Eは、公開APIの `game.changeScene("puzzle")` でSceneを作り直し、古いUIと入力が解放されることを確認する。
+起動時に `Game` を `#world` にマウントし、`game.run("facility")` の完了後に操作を有効にする。シーンの変更前に保留中の保存が完了するまで待つ。パズルごとに盤面と操作欄を生成する。巻き戻しや再実行では同じシーンを使い続ける。
 
 Scene の onUpdate が StepClock に秒数を渡す。1倍速では0.65秒ごとに1ステップ進む。秒数の蓄積から整数世界ステップを順に要求し、その前後を `Scene.presentationTweens` の公開 `Tween.bind` と `Easing.InOutCubic` で補間する。TweenはBoardの表示進捗だけを書き換え、Worldには触れない。速い手動操作や再実行で補間を置き換える際は旧Tweenをfinishして終端を揃える。Scene破棄時はTweenも解除される。世界更新に実フレーム時間は入らない。ゲームの一時停止はこの要求を止め、描画や命令編集を継続する。エンジン全体をpauseする必要はない。
 
 世界ステップはゲーム固有の整数時間なので、Sceneの秒単位Timerに設備予約を置かない。Timer APIは所有者付きの演出には使えるが、今回の扉予約はWorld内のシリアライズ可能なデータである。画面の更新は `stepRun` が返した確定済みRunだけを読み、設備判定の途中には割り込まない。
 
-`Board` はScene所有のTilemap、Actor、Transform、Renderableを用い、地形と人物を表示する。閉じた扉や占有の判定はCollisionWorldではなく整数モデルが担当する。連続座標のSolid補正はパズル規則に不要。画面を組み立てる `createScreen` がCanvasのFlexレイアウトでWorld用の非対話領域を確保し、公開APIの `game.bindViewport(ui, region)` でViewportへ接続する。ヒントの折り返しやリサイズへの追従とScene破棄時の解放はSDKが担当し、Board固有のResizeObserverやHUDの固定高さを持たない。PointerClickのworld座標をTilemap.worldToTileへ渡す。
+`Board` がシーン内の Tilemap と人物を描画する。扉と占有の判定は整数モデルが担当する。CSS が盤面の領域を確保し、SDK がマウント先のサイズに追従する。PointerClick のワールド座標は Tilemap.worldToTile へ渡す。
 
-人物選択、再生操作、命令フォーム、ログ、ヘルプはCanvas UIを使う。入力欄と選択ポップアップのDOMはSDKが所有し、ゲームはHTML要素やネイティブ入力イベントを組み立てない。マップの矢印・Enter / Space入力も `context.actions` と `onPressed` にまとめる。Canvasの操作にフォーカスしている間、またはマップを隠した狭幅タブでは対象マスを動かさない。
+見出し、タイムライン、再生操作、命令フォーム、ログ、ヘルプは HTML で構成する。盤面にフォーカスがあり、ダイアログを開いていないときだけ `context.actions` の矢印キー・Enter・Space をマップの操作に使う。ダイアログではブラウザがフォーカスを制御する。
 
-命令行は再生中と末尾追加時に同じノードを保ち、削除・並べ替えで再構築した場合だけ残る操作へフォーカスを戻す。ログは80件単位のページとCanvasScrollを組み合わせ、全履歴を参照できるまま画面ノード数を抑える。選択したログは実行時の固定計画を基準にし、編集後の同番号の別命令を誤って強調しない。
+命令の削除・並べ替え後は残る操作へフォーカスを戻す。ログ一覧は80件ずつ生成し、選択したログの命令を固定計画で強調する。下書きの同じ番号にある別の命令は強調しない。
 
-[表示領域](display.md)に応じ、マップと命令を並べるかタブで切り替える。表示モードの変更は Web の observeLayout から受け取る。World用スロットの祖先は背景でマップを覆わない。
+端末を回転しても CSS の配置と盤面の表示寸法だけが変わり、同じ再生状態と命令入力を使い続ける。
 
-Sceneを作り直すと画面状態とノードも新しく生成する。Sceneの非アクティブ化でフォーカスを解放し、Action、ポインター、画像、Tween、ネイティブミラーの破棄はSDKへ委ねる。HMR時と明示的な埋め込み解除時には `game.dispose()` を使う。下書きは明示操作で localStorage に保存できる。
+シーンを切り替えると、共有ヘッダーの操作を `context.signal` で解除し、区画の操作欄を差し替える。Action、ポインター、画像、Tween はシーンの破棄に合わせて SDK が解放する。HMR 時には全画面制御と Game を破棄する。
 
-Canvas UI の見出し、状態、入力エラーは SDK のセマンティックミラーを通じてブラウザに公開する。タイムラインでは各マスの記号と読み上げ名を分け、人物、巻き戻しを反映したステップ番号、1回分の行動、選択状態を伝える。読み上げと実機 IME の検証範囲は [移行報告](work-reports/2026-11-02-canvas-ui.md) を参照。
+状態と入力エラーには HTML の status と alert を使う。タイムラインでは人物、巻き戻しを反映した手数、1回分の行動をボタンの読み上げ名とし、選択状態を aria-pressed で表す。
 
 ## ビルドと配信
 
@@ -102,7 +99,7 @@ Viteはnpm SDKのESM配布物と公開エントリから読み込まれるCSSを
 
 自動移動の開始時に経路を決め、確定済みの全ステップで同じ読み取り専用配列を共有する。`progress` は次に読む座標の添字であり、巻き戻すとその時点の添字に戻る。各ステップで次のマスの通行可否と同時移動の衝突を再判定する。外部から渡された未確定の World はコピーしてから処理する。
 
-人物と扉の配列はステージの登録順を保つ。処理順だけを人物 ID 順に固定する。盤面は開閉に変化があった扉だけを更新する。再生中は命令行を再構築せず、強調対象を更新する。ログは表示中のページに追記し、巻き戻しやフィルター変更時に再構築する。
+人物と扉の配列はステージの登録順を保つ。処理順だけを人物 ID 順に固定する。盤面は開閉に変化があった扉だけを更新する。タイムラインは人物ごとに5手だけを表示する。命令一覧とログはダイアログを開いたときに生成する。
 
 ## 状態の共有と更新コスト
 

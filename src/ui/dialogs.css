@@ -1,0 +1,122 @@
+dialog {
+	color: inherit;
+	margin: auto;
+	width: min(32rem, 94vw);
+	padding: 0;
+	max-height: 88dvh;
+	overscroll-behavior: contain;
+}
+dialog::backdrop {
+	background: #030b10bd;
+	backdrop-filter: blur(5px);
+}
+.modalHead {
+	position: sticky;
+	top: 0;
+	background: #13262ff7;
+	padding: 12px 14px 12px 22px;
+	border-bottom: 1px solid var(--line);
+	z-index: 1;
+}
+#modalBody {
+	padding: 18px 22px 26px;
+	overflow-wrap: anywhere;
+}
+#modalBody p {
+	line-height: 1.8;
+	color: #c5d8de;
+	margin-bottom: 1rem;
+	font-size: 0.96rem;
+}
+#modalBody h3 {
+	margin: 1rem 0 0.35rem;
+	font-size: 1rem;
+	color: var(--accent);
+}
+#modalBody h3:first-child {
+	margin-top: 0;
+}
+#modalBody label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin-bottom: 12px;
+}
+#modalBody :is(input, select) {
+	font-size: 1rem;
+	max-width: 65%;
+}
+#modalBody input {
+	width: 6.5rem;
+}
+#modalBody .line {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 0.92rem;
+	padding: 0.5rem 0;
+	border-bottom: 1px solid var(--line);
+}
+#modalBody .line span {
+	flex: 1;
+}
+#modalBody .line button {
+	padding: 0;
+	width: 40px;
+	min-height: 40px;
+}
+#modalBody .entry {
+	justify-content: flex-start;
+	text-align: left;
+	width: 100%;
+	margin-top: 6px;
+	font-size: 0.9rem;
+	padding: 0.71rem;
+}
+#modalBody button[aria-pressed="true"] {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+#modalBody .entry b {
+	color: var(--accent);
+	font:
+		600 0.86rem ui-monospace,
+		monospace;
+}
+#modalBody .pair {
+	margin: 12px 0;
+}
+#modalBody .primary {
+	width: 100%;
+}
+#modalBody .warn {
+	color: #ffc89e;
+}
+#storage,
+#modalError {
+	color: #ffd2b0;
+	background: #392c26;
+	padding: 0.6rem 1rem;
+	overflow-wrap: anywhere;
+}
+#modalBody :is(#slotName, #slotSelect) {
+	width: 65%;
+}
+#modalBody .line[aria-current="step"] {
+	color: var(--accent);
+}
+#modalBody .line.highlight {
+	color: var(--amber);
+	background: #3c352b;
+}
+#modalBody button.danger {
+	background: #803e39;
+}
+body:has(dialog[open]) {
+	overflow: hidden;
+}
+
+#upcoming {
+	white-space: pre-line;
+}

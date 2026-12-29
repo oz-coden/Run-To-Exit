@@ -1,227 +1,238 @@
-import { CanvasColumn, CanvasRow, type CanvasStyle } from "@simpludify/web";
-import { type Stage, commandText, type Command, type Plan } from "../model";
-import { actionAt, editAction, appendAction } from "../timeline";
-import { button, colors, label } from "./widgets";
+import { appendAction, actionAt, duration, editAction } from "../timeline";
+import { commandText, type Command, type Direction, type Plan } from "../model";
+import type { Playback } from "../playback";
+import { $, btn, icon, guard, click, pad } from "./widgets";
 
-const arrows = { left: "←", up: "↑", down: "↓", right: "→" } as const;
-const directionNames = {
-	left: "左",
-	up: "上",
-	down: "下",
-	right: "右",
-} as const;
-function stepName(command: Command) {
-	// Repeated commands occupy multiple slots. Each slot edits a single action.
-	if (command.kind === "move")
-		return `${directionNames[command.direction]}へ1歩`;
-	if (command.kind === "wait") return "1ステップ待機";
-	return commandText(command);
+function glyph(c: Command) {
+	if (c.kind === "move") return icon(c.direction);
+	if (c.kind === "interact") return c.target.toUpperCase();
+	return c.kind === "go" ? "自" : c.kind === "wait" ? "待" : "条";
 }
-const pause: Command = { kind: "wait", steps: 1 };
-export function glyph(c: Command) {
-	switch (c.kind) {
-		case "move":
-			return arrows[c.direction];
-		case "go":
-			return "自";
-		case "wait":
-			return "待";
-		case "interact":
-			return c.target.toUpperCase();
-		case "until":
-			return "条";
+function actionLabel(c: Command) {
+	if (c.kind === "move")
+		return (
+			{ left: "左", right: "右", up: "上", down: "下" }[c.direction] + "へ1歩"
+		);
+	if (c.kind === "wait") return "1ステップ待機";
+	return commandText(c);
+}
+// The first variable-duration action is visible, later step numbers are unknown.
+function size(list: Command[]) {
+	let n = 0;
+	for (const c of list) {
+		const length = duration(c);
+		if (length === null) return n + 1;
+		n += length;
 	}
-}
-const width = 5;
-const compact: CanvasStyle = {
-	padding: 4,
-	minWidth: 0,
-	minHeight: 40,
-	fontSize: 14,
-};
-const flex: CanvasStyle = { ...compact, width: 0, grow: 1 };
-
-export function movementButtons(
-	add: (command: Command) => void,
-	brief = false,
-) {
-	const keys = (["left", "up", "down", "right"] as const).map((direction) =>
-		button(
-			{
-				text: arrows[direction],
-				accessibleName:
-					(brief ? "追加、" : "") + `${directionNames[direction]}へ1歩`,
-			},
-			() => add({ kind: "move", direction, count: 1 }),
-			{ ...flex, fontSize: brief ? 23 : 19, minHeight: brief ? 48 : 40 },
-		),
-	);
-	const wait = button(
-		brief ? { text: "待機", accessibleName: "追加、待機" } : "待機",
-		() => add(pause),
-		{ ...flex, minHeight: brief ? 48 : 40 },
-	);
-	return [...keys, wait];
+	return n;
 }
 
-// Fixed viewport. The number of Canvas controls does not depend on program length.
+const windowSize = 5;
+const pageFor = (n: number) =>
+	Math.floor(Math.max(0, n - 1) / windowSize) * windowSize;
+export type Timeline = ReturnType<typeof createTimeline>;
+
 export function createTimeline(
-	stage: Stage,
-	opts: {
-		program: () => Plan;
-		actor: () => string;
-		select: (id: string) => void;
-		writable: (id: string) => boolean;
-		update: (items: Command[]) => void;
-		choice: (step: number | null) => void;
-	},
+	p: Playback,
+	initial: string,
+	onChoose: (id: string) => void,
+	onEdited: () => void,
 ) {
-	let offset = 0;
-	let selected: number | null = null;
-	let base = 0;
-	const range = label("", { grow: 1, color: colors.text, fontSize: 14 });
-	const hint = label({ text: "", role: "status" }, { fontSize: 13 });
-	const back = button("前の5", () => shift(-width), compact);
-	const more = button("次の5", () => shift(width), compact);
-	function shift(by: number) {
-		selected = null;
-		offset = Math.max(0, offset + by);
+	const { stage } = p;
+	let person = initial,
+		offset = 0,
+		pick: number | null = null;
+	function choose(id: string, at: number | null = null) {
+		if (!p.canEdit(id)) return;
+		person = id;
+		pick = at;
+		onChoose(id);
 		draw();
 	}
-	const columns = Array.from({ length: width }, () =>
-		label("", { width: 0, grow: 1, color: colors.muted, fontSize: 13 }),
-	);
-	const scale = CanvasRow(
-		[label("時刻", { width: 34, fontSize: 12 }), ...columns],
-		{ gap: 4, shrink: 0 },
-	);
-	const rows = stage.people.map((person, i) => {
-		const badge = label(i ? "▲ B" : "● A", {
-			width: 34,
-			color: person.color,
-			alignSelf: "center",
-		});
-		const slots = Array.from({ length: width }, (_, j) =>
-			button(
-				"",
-				() => {
-					opts.select(person.id);
-					selected = selected === offset + j ? null : offset + j;
-					draw();
-				},
-				flex,
-			),
-		);
-		return {
-			person,
-			slots,
-			line: CanvasRow([badge, ...slots], { gap: 4, shrink: 0 }),
-		};
-	});
-	function edit(c: Command | null, insert = false) {
-		const items = opts.program()[opts.actor()];
-		try {
-			if (selected === null) {
-				if (!c) return;
-				const next = items.slice();
-				appendAction(next, c);
-				opts.update(next);
-			} else {
-				opts.update(editAction(items, selected, c, insert));
-			}
-			selected = null;
-			draw();
-		} catch (e) {
-			hint.setText((e as Error).message);
-		}
+	const slots = () => p.editablePlan[person];
+	function setCommands(items: Command[], follow = true) {
+		p.setCommands(person, items);
+		if (follow && (!p.run || p.editing)) offset = pageFor(size(items));
+		pick = null;
+		onEdited();
+		draw();
 	}
-	const insert = button("前に待機", () => edit(pause, true), flex);
-	const remove = button("削除", () => edit(null), { ...flex, color: 0xffb39b });
-	const cancel = button(
-		"選択解除",
-		() => {
-			selected = null;
-			draw();
-		},
-		flex,
-	);
-	const actions = CanvasRow(movementButtons(edit), { gap: 4, shrink: 0 });
-	const choices = CanvasRow([insert, remove, cancel], { gap: 4, shrink: 0 });
-	const panel = CanvasColumn(
-		[
-			CanvasRow([range, back, more], { align: "center", gap: 6, shrink: 0 }),
-			scale,
-			...rows.map((r) => r.line),
-			hint,
-			actions,
-			choices,
-		],
-		{ gap: 6, shrink: 0 },
-	);
+	function add(c: Command, merge = true) {
+		if (pick !== null) return setCommands(editAction(slots(), pick, c), false);
+		const next = slots().slice();
+		if (merge) appendAction(next, c);
+		else next.push(c);
+		setCommands(next);
+	}
+	function load(plan: Plan, seed = 0) {
+		if (!p.loadDraft(plan, seed)) return;
+		if (!p.run) offset = 0;
+		pick = null;
+		onEdited();
+		draw();
+	}
+	for (const device of stage.switches) {
+		const b = document.createElement("button");
+		b.textContent = device.id.toUpperCase() + " を操作";
+		b.onclick = () => guard(() => add({ kind: "interact", target: device.id }));
+		$("devices").append(b);
+	}
+	for (const el of document.querySelectorAll<HTMLButtonElement>("[data-dir]")) {
+		el.onclick = () =>
+			guard(() =>
+				add({ kind: "move", direction: el.dataset.dir as Direction, count: 1 }),
+			);
+	}
+	click("wait", () => add({ kind: "wait", steps: 1 }));
+	click("undo", () => {
+		const next = slots().slice(),
+			last = next.pop();
+		if (last?.kind === "move" && last.count > 1)
+			next.push({ ...last, count: last.count - 1 });
+		if (last?.kind === "wait" && last.steps > 1)
+			next.push({ ...last, steps: last.steps - 1 });
+		setCommands(next);
+	});
+	click("insert", () => {
+		if (pick !== null)
+			setCommands(
+				editAction(slots(), pick, { kind: "wait", steps: 1 }, true),
+				false,
+			);
+	});
+	click("remove", () => {
+		if (pick !== null) setCommands(editAction(slots(), pick, null), false);
+	});
+	click("unselect", () => {
+		pick = null;
+		draw();
+	});
+	click("earlier", () => {
+		offset = Math.max(0, offset - windowSize);
+		pick = null;
+		draw();
+	});
+	click("later", () => {
+		offset += windowSize;
+		pick = null;
+		draw();
+	});
 	function draw() {
-		const plan = opts.program();
-		while (
-			offset &&
-			!rows.some(({ person }) => actionAt(plan[person.id], offset))
-		)
-			offset -= width;
-		range.setText(`Step ${base + offset + 1} – ${base + offset + width}`);
-		columns.forEach((col, i) =>
-			col.setText(String(base + offset + i + 1).padStart(2, "0")),
+		const { world, run, editing } = p;
+		const conflict = run?.conflict;
+		const live = !!run && !editing,
+			base = editing ? world.step : 0;
+		const plan = live ? run.plan : p.editablePlan;
+		const n = world.step;
+		const max = Math.max(
+			0,
+			...Object.values(plan).map(size),
+			live ? (conflict?.step ?? n) : 0,
 		);
-		back.enabled = offset > 0;
-		more.enabled = rows.some(
-			({ person }) => !!actionAt(plan[person.id], offset + width),
+		if (offset >= max) offset = pageFor(max);
+		const active = live ? (conflict?.step ?? n) : 0;
+		const canPlan = !live && p.canEdit(person);
+		const numbers = Array.from(
+			{ length: windowSize },
+			(_, i) => base + offset + i + 1,
 		);
-		for (const { person, slots } of rows) {
-			const active = opts.actor() === person.id;
-			for (const [j, slot] of slots.entries()) {
-				const at = offset + j;
-				const item = actionAt(plan[person.id], at);
-				const picked = active && selected === at;
-				slot.enabled = !!item && opts.writable(person.id);
-				slot.setText(item ? glyph(item.command) : "·");
-				slot.setAccessibleName(
-					`${person.id}、ステップ${base + at + 1}、${item ? stepName(item.command) : "空き"}${picked ? "、選択中" : ""}`,
-				);
-				slot.setStyle({
-					background: picked
-						? person.color
-						: active
-							? colors.accent
-							: colors.raised,
-					color: picked ? colors.ink : colors.text,
-				});
+		$("scale").innerHTML =
+			"<span></span>" +
+			numbers
+				.map(
+					(t) => `<span class="${active === t ? "lit" : ""}">${pad(t)}</span>`,
+				)
+				.join("");
+		const focused = (document.activeElement as HTMLElement)?.dataset.key;
+		for (const actor of stage.people) {
+			const row = $(actor.id.toLowerCase()),
+				chosen = person === actor.id;
+			let label = actor.name;
+			if (live && world.people.find((x) => x.id === actor.id)?.escaped)
+				label = "脱出";
+			const who = document.createElement("button");
+			who.className = "person";
+			who.dataset.key = actor.id;
+			who.setAttribute(
+				"aria-label",
+				actor.name + "を選ぶ" + (label === "脱出" ? "（脱出済み）" : ""),
+			);
+			who.setAttribute("aria-pressed", String(chosen));
+			who.disabled = !p.canEdit(actor.id);
+			who.innerHTML = `<span class="mark">${actor.id}</span>${label}`;
+			who.onclick = () => guard(() => choose(actor.id));
+			row.replaceChildren(who);
+			const items = plan[actor.id];
+			const uncertain = items.some((item) => duration(item) === null)
+				? size(items)
+				: Infinity;
+			for (const t of numbers) {
+				const at = t - base - 1,
+					slot = actionAt(plan[actor.id], at),
+					c = slot?.command;
+				const selected = chosen && pick === at;
+				const cell = document.createElement("button");
+				cell.className = "cell";
+				cell.dataset.key = actor.id + t;
+				cell.classList.toggle("filled", !!c);
+				cell.classList.toggle("current", active === t && !conflict);
+				cell.classList.toggle("fail", active === t && !!conflict);
+				cell.classList.toggle("picked", selected);
+				const desc = c ? actionLabel(c) : at >= uncertain ? "未確定" : "空き";
+				const variable = at >= uncertain;
+				cell.setAttribute("aria-label", `${actor.id}、ステップ${t}、${desc}`);
+				cell.title = desc;
+				cell.innerHTML = c ? glyph(c) : variable ? "…" : "<i></i>";
+				cell.disabled = live || !c || !p.canEdit(actor.id);
+				if (!cell.disabled) cell.setAttribute("aria-pressed", String(selected));
+				cell.onclick = () =>
+					guard(() => {
+						choose(actor.id, selected ? null : at);
+					});
+				row.append(cell);
 			}
 		}
-		const canEdit = opts.writable(opts.actor());
-		const slot =
-			selected === null ? undefined : actionAt(plan[opts.actor()], selected);
-		if (!slot) selected = null;
-		hint.setText(
-			!canEdit
-				? "脱出済みです。別の人物を選択してください。"
-				: selected === null
-					? "矢印で1歩追加。上の行動を選ぶと変更できます。"
-					: `${opts.actor()}   Step ${base + selected + 1}   ${glyph(slot!.command)} を置き換え`,
-		);
-		opts.choice(selected === null ? null : base + selected + 1);
-		choices.visible = selected !== null;
-		actions.visible = canEdit;
+		if (focused)
+			document
+				.querySelector<HTMLButtonElement>(`button[data-key="${focused}"]`)
+				?.focus({ preventScroll: true });
+		$("paging").hidden = max <= windowSize;
+		btn("earlier").disabled = !offset;
+		btn("later").disabled = offset + windowSize >= max;
+		const name = stage.people.find((x) => x.id === person)!.name;
+		const prompt = $("instruction");
+		prompt.dataset.person = person;
+		prompt.textContent =
+			pick === null
+				? name + "の行動を追加"
+				: `${name}の${base + pick + 1}手目を変更`;
+		btn("undo").disabled = !slots().length || pick !== null;
+		$("keys").hidden =
+			$("devices").hidden =
+			prompt.parentElement!.hidden =
+				!canPlan;
+		$("modify").hidden = pick === null || !canPlan;
+	}
+	function sync() {
+		if (!p.canEdit(person)) {
+			person = p.world.people.find((a) => !a.escaped)!.id;
+			onChoose(person);
+		}
+		pick = null;
+		offset = p.editing ? 0 : pageFor(p.run?.conflict?.step ?? p.world.step);
+		draw();
 	}
 	return {
-		panel,
-		actions,
-		replace(c: Command) {
-			if (selected === null) return false;
-			opts.update(editAction(opts.program()[opts.actor()], selected, c));
-			return true;
+		get selected() {
+			return person;
 		},
-		reset(step: number, first = false) {
-			selected = null;
-			if (first) offset = 0;
-			base = step;
-			draw();
+		get step() {
+			return pick === null ? null : (p.editing ? p.world.step : 0) + pick + 1;
 		},
+		choose,
+		setCommands,
+		load,
+		sync,
+		add,
 	};
 }
