@@ -16,7 +16,7 @@
     "verify": "npm run check && npm test && npm run build && npm run test:e2e"
   },
   "dependencies": {
-    "@simpludify/grid": "0.1.0",
+    "@simpludify/grid": "0.2.0",
     "@simpludify/history": "0.1.0",
     "@simpludify/network": "0.1.2",
     "@simpludify/pathfinding": "0.1.0",
@@ -24,7 +24,7 @@
     "@simpludify/session": "0.1.1",
     "@simpludify/simulation": "0.1.1",
     "@simpludify/validation": "0.1.0",
-    "@simpludify/web": "0.6.0"
+    "@simpludify/web": "0.11.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

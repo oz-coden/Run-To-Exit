@@ -1,5 +1,11 @@
 # Simpludify 公開 npm SDK の利用レビュー
 
+## Web 0.11.0 と盤面描画
+
+`Tilemap` に `width`、`height`、`get(x, y)` を持つデータ源を渡せるため、表示用の一時的な Grid を省ける。人物の選択枠と衝突マスの強調には `Box` を使う。各辺は位置と見た目だけを持ち、当たり判定には参加しない。
+
+施設図と各区画は常に Canvas UI を表示する。[必要時描画](https://github.com/oz-coden/Simpludify/blob/v0.11.0/docs/ja/api/grid.md)を指定しても Canvas UI の使用中は連続描画になるため、既定の描画モードを使う。
+
 ## Web 0.6.0 とタイムライン編集
 
 ### ボタンの表示と読み上げ

@@ -99,7 +99,9 @@ npm run dev
 
 ### Simpludifyの固定と更新
 
-[Simpludify v0.6.0](https://github.com/oz-coden/Simpludify/releases/tag/v0.6.0) の公開パッケージを npm から取得します。Web とその依存先の Core は 0.6.0、UI は 0.2.0、Network は 0.1.2、Pointer・Session・Simulation は 0.1.1、残る20個は 0.1.0 です。ゲームの実行中に SDK をダウンロードする処理はありません。更新時は直接依存のバージョンを固定し、`package-lock.json` を更新して `npm run verify` で動作を確認してください。
+[Simpludify v0.11.0](https://github.com/oz-coden/Simpludify/releases/tag/v0.11.0) の公開パッケージを npm から取得します。ブラウザ版の起点は Web 0.11.0 です。モデルは Grid 0.2.0 などの機能別パッケージを直接使います。ゲームの実行中に SDK をダウンロードする処理はありません。
+
+各パッケージの版は個別に管理されています。更新時は[互換性一覧](https://github.oz-coden.com/Simpludify/guides/compatibility.html)を確認し、直接依存の版を `package.json` に固定して `package-lock.json` を更新します。`npm ci` で新しい依存関係を復元し、`npm run verify` で動作を確認してください。
 
 ビルドでは実行依存のライセンスを `dist/THIRD-PARTY-NOTICES.txt`、版・integrityの一覧を `dist/dependencies.json` に出力します。SimpludifyのMIT文面はインストール済みSDKから取得します。`@pixi/colord`の不足するMIT文面のみ `third-party/colord/LICENSE.md` で補います。
 

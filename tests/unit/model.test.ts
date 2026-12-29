@@ -171,11 +171,23 @@ describe("world transactions", () => {
     "rejects blocked direct movement: %s",
     (type) => {
       const s = room();
+      if (type === "outside") {
+        s.rows[2] = "......#";
+        s.people[0].x = 0;
+      }
       if (type === "box") s.boxes.push({ id: "box", x: 2, y: 2 });
       const r = stepRun(
         startRun(s, { A: [move(type === "box" ? "right" : "left")], B: [] }),
       );
       expect(r.conflict?.kind).toBe("blocked");
+    },
+  );
+  it.each([0, -1, 1.5, 7])(
+    "rejects a starting cell on a wall or off the grid at x = %s",
+    (x) => {
+      const s = room();
+      s.people[0].x = x;
+      expect(() => initialWorld(s)).toThrow("Stage object outside floor");
     },
   );
   it("rolls back movement, operations, progress, signals, and logs as a whole", () => {

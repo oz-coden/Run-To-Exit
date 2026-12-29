@@ -1,13 +1,13 @@
 import { findRoute } from "@simpludify/pathfinding";
 import type { Point, Stage, World } from "./types";
-import { directions, key, indexWorld, type StageIndex } from "./stage";
+import { directions, key, indexWorld, isFloor, type StageIndex } from "./stage";
 
 export function passability(
   { grid, boxes, doors, doorSlots }: StageIndex,
   world: World,
 ) {
   return (p: Point) => {
-    if (!grid.inBounds(p.x, p.y) || grid.get(p.x, p.y) === "#") return false;
+    if (!isFloor(grid, p)) return false;
     const cell = key(p),
       door = doors.get(cell);
     return (
