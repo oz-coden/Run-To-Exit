@@ -233,6 +233,10 @@ test("sleeps between board actions and lets a paused move finish drawing", async
 	await page.clock.runFor(1000);
 	expect(await sample()).toEqual({ updates: [], moving: false });
 	await step(page);
+	// Moving the mouse to the button can wake the input loop with dt = 0.
+	// Check that input separately from the subsequent presentation frames.
+	const manual = await sample();
+	expect(manual.updates.every((dt) => dt === 0)).toBe(true);
 	await page.clock.runFor(100);
 	expect(await sample()).toEqual({ updates: [], moving: true });
 	await page.clock.runFor(350);
