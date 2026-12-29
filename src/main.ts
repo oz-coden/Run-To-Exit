@@ -13,6 +13,7 @@ import "./style.css";
 import "./ui/board.css";
 import "./ui/controls.css";
 import "./ui/dialogs.css";
+import "./ui/stars.css";
 import "./ui/responsive.css";
 
 function errorText(error: unknown): string {

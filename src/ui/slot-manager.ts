@@ -1,4 +1,4 @@
-import { manageSlot, maxSlots, type SlotAction } from "../progress";
+import { manageSlot, maxSlots, starCount, type SlotAction } from "../progress";
 import type { ProgressStore } from "../storage";
 import { $, btn, click, dialog, modal, showStorage } from "./widgets";
 
@@ -44,7 +44,7 @@ export function manageSaves(store: ProgressStore, render: () => void) {
 		current.value = String(book.active);
 		name.value = slot.name;
 		$("stats").textContent =
-			`復旧 ${Object.keys(slot.best).length} 区画　/　中断 ${Object.keys(slot.paused).length} 区画`;
+			`復旧 ${Object.keys(slot.best).length} 区画　/　星 ${starCount(slot)} 個　/　中断 ${Object.keys(slot.paused).length} 区画`;
 		message.textContent = store.warning;
 		btn("create").disabled = btn("copy").disabled =
 			book.slots.length >= maxSlots;

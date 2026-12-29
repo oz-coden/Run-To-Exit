@@ -1,10 +1,11 @@
 import type { SceneContext } from "@simpludify/web";
 import { chapter, rooms, unlocked, completed, type Room } from "../chapter";
-import { cleared } from "../progress";
+import { cleared, roomStars } from "../progress";
 import type { ProgressStore } from "../storage";
 import { $, click, shell, showStorage } from "./widgets";
 import { createDiagram } from "./plan-view";
 import { manageSaves } from "./slot-manager";
+import { renderGoalButton, showGoals, starBand } from "./stars";
 
 const dispatches = [
 	"管制室より。2人の信号を受信。最初の区画から避難を開始してください。",
@@ -45,6 +46,7 @@ export function createFacility(
 		$("phase").textContent = `${caption}  ${count} / ${rooms.length}`;
 		$("hint").textContent = dispatches[count];
 		$("slot").textContent = slot.name;
+		renderGoalButton(slot);
 		showStorage(store.warning);
 		plot(done, new Set(Object.keys(slot.paused)));
 		const list = $("levels"),
@@ -75,6 +77,8 @@ export function createFacility(
 			const status = document.createElement("small");
 			status.id = "state-" + id;
 			status.textContent = badge;
+			if (record)
+				status.insertAdjacentHTML("beforeend", starBand(roomStars(slot, room)));
 			button.setAttribute("aria-describedby", status.id);
 			const number = document.createElement("strong");
 			number.textContent = title.slice(0, 2);
@@ -86,6 +90,7 @@ export function createFacility(
 		note.textContent = "「施設図」で中断保存。クリア時は進行を自動保存します。";
 		list.append(note);
 	}
+	click("goals", () => showGoals(store.slot), context.signal);
 	click(
 		"home",
 		() =>
