@@ -7,6 +7,7 @@ type Puzzle = typeof import("../../src/main");
 declare global {
 	interface Window {
 		puzzle: Puzzle;
+		updateDeltas: number[];
 	}
 }
 test.afterEach(async ({}, info) => {
@@ -213,6 +214,54 @@ test("board remains painted after cycling dialogs and returning to the map", asy
 	expect(blue).toBeGreaterThan(20);
 	expect(orange).toBeGreaterThan(20);
 });
+test("sleeps between board actions and lets a paused move finish drawing", async ({
+	page,
+}) => {
+	await startChapter(page);
+	await enter(page, 0);
+	await example(page);
+	await page.evaluate(() => {
+		window.updateDeltas = [];
+		window.puzzle.game.engine.scene.onUpdate((dt) => window.updateDeltas.push(dt));
+	});
+	const sample = () =>
+		page.evaluate(() => ({
+			updates: window.updateDeltas.splice(0),
+			moving: window.puzzle.game.engine.scene.presentationTweens.running,
+		}));
+
+	await page.clock.runFor(1000);
+	expect(await sample()).toEqual({ updates: [], moving: false });
+	await step(page);
+	// Moving the mouse to the button can wake the input loop with dt = 0.
+	// Check that input separately from the subsequent presentation frames.
+	const manual = await sample();
+	expect(manual.updates.every((dt) => dt === 0)).toBe(true);
+	await page.clock.runFor(100);
+	expect(await sample()).toEqual({ updates: [], moving: true });
+	await page.clock.runFor(350);
+	expect(await sample()).toEqual({ updates: [], moving: false });
+	await expect(page.locator("#stepnum")).toHaveText("01");
+
+	await press(page, "#start");
+	await page.clock.runFor(200);
+	expect((await sample()).updates.some((dt) => dt > 0)).toBe(true);
+	await press(page, "#start");
+	await sample();
+	await page.clock.runFor(2000);
+	expect(await sample()).toEqual({ updates: [], moving: false });
+	await press(page, "#start");
+	await page.clock.runFor(500);
+	expect((await sample()).updates[0]).toBe(0);
+	await expect(page.locator("#stepnum")).toHaveText("01");
+	await page.clock.runFor(220);
+	await expect(page.locator("#stepnum")).toHaveText("02");
+	await page.clock.runFor(1300);
+	await expect(page.locator("#phase")).toHaveText("全員脱出！");
+	await sample();
+	await page.clock.runFor(1000);
+	expect(await sample()).toEqual({ updates: [], moving: false });
+});
 test("pauses, steps and isolates the live plan from the restart draft", async ({
 	page,
 }) => {
@@ -386,10 +435,13 @@ async function resize(page: Page, width: number, height: number) {
 	await page.clock.runFor(80);
 	const layout = await page.evaluate(() => {
 		const world = document.getElementById("world")!.getBoundingClientRect();
+		const host = window.puzzle.game.element.getBoundingClientRect();
 		const panel = document.getElementById("panel")!.getBoundingClientRect();
 		return {
 			width: world.width,
 			height: world.height,
+			hostWidth: host.width,
+			hostHeight: host.height,
 			overflow: document.documentElement.scrollWidth > innerWidth,
 			side: world.right <= panel.left + 1,
 		};
@@ -397,6 +449,8 @@ async function resize(page: Page, width: number, height: number) {
 	expect(layout.overflow, `overflow at ${width}x${height}`).toBe(false);
 	expect(layout.width).toBeGreaterThan(145);
 	expect(layout.height).toBeGreaterThan(100);
+	expect(layout.hostWidth).toBeCloseTo(layout.width, 0);
+	expect(layout.hostHeight).toBeCloseTo(layout.height, 0);
 	return layout;
 }
 test("production subpath, registry inventory and 320/390 layouts stay healthy", async ({

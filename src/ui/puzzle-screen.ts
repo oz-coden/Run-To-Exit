@@ -28,6 +28,7 @@ import {
 export function createScreen(
 	context: SceneContext,
 	surface: HTMLElement,
+	requestRender: () => void,
 	room: Room,
 	store: ProgressStore,
 	navigate: (room?: Room) => void,
@@ -57,7 +58,7 @@ export function createScreen(
 		(id) => {
 			mark = undefined;
 			board.select(id);
-			board.focus(p.run?.conflict?.cells);
+			focusBoard(p.run?.conflict?.cells);
 			status();
 		},
 		() => {
@@ -72,12 +73,27 @@ export function createScreen(
 		timeline.choose,
 		(point) => {
 			target = point;
-			board.focus([point]);
+			focusBoard([point]);
 			renderTarget();
 		},
 		() => !dialog.open && surface.contains(document.activeElement),
 	);
 
+	function focusBoard(cells?: Point[]) {
+		board.focus(cells);
+		requestRender();
+	}
+
+	// Playback owns simulation time. The SDK finishes presentation tweens independently.
+	let releaseFrames: (() => void) | undefined;
+	function syncClock() {
+		if (p.paused) {
+			releaseFrames?.();
+			releaseFrames = undefined;
+		} else {
+			releaseFrames ??= context.requestContinuousFrames();
+		}
+	}
 	function leave(to?: Room) {
 		pause();
 		if (recordInterruption(slot, p, timeline.selected)) void store.save();
@@ -86,6 +102,7 @@ export function createScreen(
 	function pause() {
 		if (!p.paused) {
 			p.pause();
+			syncClock();
 			status();
 		}
 	}
@@ -109,7 +126,7 @@ export function createScreen(
 			actor && index !== undefined
 				? { actor, index, step: entry.step }
 				: undefined;
-		board.focus(entry.cells);
+		focusBoard(entry.cells);
 		status();
 	}
 	function status() {
@@ -154,6 +171,7 @@ export function createScreen(
 		$("detailLabel").textContent = live ? "実行中の命令" : "詳細な命令";
 	}
 	function update(change: PlaybackChange) {
+		syncClock();
 		const focused = document.activeElement;
 		if (change === "step" && p.run?.state.cleared) {
 			recordClear(slot, p.run);
@@ -170,7 +188,7 @@ export function createScreen(
 				change === "step" || change === "limit",
 				0.25 / p.speed,
 			);
-			board.focus(p.run?.conflict?.cells);
+			focusBoard(p.run?.conflict?.cells);
 		}
 		timeline.sync();
 		status();
