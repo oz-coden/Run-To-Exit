@@ -31,6 +31,10 @@ export interface Door extends Point {
   delay: number;
   duration: number;
 }
+export interface Crate extends Point {
+  id: string;
+  pushable?: boolean;
+}
 export interface Stage {
   id: string;
   title: string;
@@ -39,7 +43,9 @@ export interface Stage {
   switches: Switch[];
   doors: Door[];
   exits: Point[];
-  boxes: (Point & { id: string })[];
+  boxes: Crate[];
+  plates?: Switch[];
+  detectors?: { id: string; actor: string }[];
 }
 export interface PersonState extends Point {
   id: string;
@@ -62,6 +68,7 @@ export interface Signal {
 export interface World {
   step: number;
   people: PersonState[];
+  boxes: Crate[];
   doors: DoorState[];
   pending: Signal[];
   cleared: boolean;
@@ -71,6 +78,8 @@ export type LogKind =
   | "complete"
   | "move"
   | "operate"
+  | "push"
+  | "plate"
   | "door"
   | "wait"
   | "release"

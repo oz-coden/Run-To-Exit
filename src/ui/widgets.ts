@@ -104,6 +104,7 @@ export function shell(
 	hint: string,
 ) {
 	const home = view === "facility";
+	$("changeChapter").hidden = true;
 	$("app").dataset.view = view;
 	for (const id of ["log", "detail", "time"]) $(id).hidden = home;
 	for (const id of ["slot", "progress", "levels"]) $(id).hidden = !home;

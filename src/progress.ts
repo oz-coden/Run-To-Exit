@@ -6,7 +6,7 @@ import {
   recordValue,
   type Decoder,
 } from "@simpludify/validation";
-import { rooms, unlocked, type Room } from "./chapter";
+import { allRooms as rooms, unlocked, type Room } from "./chapter";
 import type { Run, Stage } from "./model";
 import { replaySteps } from "./model/run";
 import { planSchema, rulesVersion, stageRevision, seedValue } from "./plans";
@@ -89,7 +89,10 @@ export function roomStars(slot: Slot, room: Room): Stars {
 }
 
 export function starCount(slot: Slot) {
-  return rooms.reduce(
+  return countStars(slot, rooms);
+}
+export function countStars(slot: Slot, scope: Room[]) {
+  return scope.reduce(
     (n, room) => n + roomStars(slot, room).filter(Boolean).length,
     0,
   );

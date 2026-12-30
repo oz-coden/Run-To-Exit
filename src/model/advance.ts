@@ -4,6 +4,7 @@ import { commit, indexWorld, key, owned } from "./stage";
 import { DraftList, freeze } from "./snapshots";
 import { stepEvents } from "./events";
 import { movePeople } from "./movement";
+import { sense } from "./sensors";
 import { updateDoors } from "./doors";
 
 // Only runs with a privately frozen plan can retire exhausted programs.
@@ -41,6 +42,7 @@ function transact(
     base.people.reduce((n, p) => n + Number(!p.escaped), 0);
   const events = stepEvents(state, plan);
   const people = new DraftList(base.people);
+  const boxes = new DraftList(base.boxes);
   const occupancy = new Occupancy(base);
   const signals = movePeople(
     base,
@@ -48,6 +50,7 @@ function transact(
     index,
     slots,
     people,
+    boxes,
     events,
     occupancy,
   );
@@ -63,11 +66,13 @@ function transact(
     } else if (cache && plan[person.id]?.[person.pc]) nextSlots.push(slot);
     occupancy.move(slot, people.rows[slot]);
   }
+  sense(stage, base, people.rows, boxes.rows, signals, events);
   const doors = updateDoors(
     stage,
     index,
     base,
     people.rows,
+    boxes.rows,
     signals,
     events,
     occupancy,
@@ -78,6 +83,7 @@ function transact(
       ...base,
       ...doors,
       people: people.finish(),
+      boxes: boxes.finish(),
       step: base.step + 1,
       cleared: remaining === 0,
     },

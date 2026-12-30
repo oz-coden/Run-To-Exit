@@ -14,6 +14,7 @@ export function blueprint(
 	tile: number,
 	x: number,
 	y: number,
+	floorNumber: number,
 ) {
 	const walls: string[] = [];
 	const floor = (i: number, j: number) => stage.rows[j]?.[i] === ".";
@@ -47,7 +48,7 @@ export function blueprint(
 	</g>
 	${horizontal ? vents(113, ventY, 120) + vents(417, ventY, 93) + vents(112, 332, 92) + vents(397, 332, 126) : ""}
 	<g stroke="#6c8e9c" stroke-width="2.5" fill="none"><path d="M22 48V22H46M594 22H618V48M22 400V426H46M594 426H618V400"/></g>
-	<g fill="#96b9c6" font-size="13" letter-spacing="2"><text x="58" y="34">B1 / SECTOR ${stage.title.split(" ")[0]}</text><text x="506" y="422">RTE — 01</text></g>
+	<g fill="#96b9c6" font-size="13" letter-spacing="2"><text x="58" y="34">B${floorNumber} / SECTOR ${stage.title.split(" ")[0]}</text><text x="506" y="422">RTE — 0${floorNumber}</text></g>
 	<path d="M58 417h100" stroke="#608593" stroke-dasharray="16 4" stroke-width="5"/>
 	<path d="M571 21l10 21-10-6-10 6Z" fill="#85a8b4"/>
 	<g transform="translate(${x} ${y})" fill="none" stroke-linecap="square">

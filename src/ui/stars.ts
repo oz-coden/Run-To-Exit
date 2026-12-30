@@ -1,14 +1,12 @@
-import { rooms, unlocked, type Room } from "../chapter";
+import { chapter, chapterOf, unlocked, type Room } from "../chapter";
 import {
 	cleared,
 	roomStars,
-	starCount,
+	countStars,
 	type Slot,
 	type Stars,
 } from "../progress";
 import { $, btn, icon, modal } from "./widgets";
-
-const maximum = rooms.length * 3;
 
 function star(earned: boolean) {
 	return `<span class="star${earned ? " earned" : ""}" aria-hidden="true">${icon("star")}</span>`;
@@ -22,14 +20,20 @@ function exitSign() {
 	return `<span class="goldExit">${icon("exit")} EXIT</span>`;
 }
 
-export function renderGoalButton(slot: Slot, room?: Room) {
+export function renderGoalButton(
+	slot: Slot,
+	room?: Room,
+	area = room ? chapterOf(room) : chapter,
+) {
+	const { rooms } = area;
+	const maximum = rooms.length * 3;
 	const button = btn("goals");
 	const stars = room && roomStars(slot, room);
-	const total = stars ? stars.filter(Boolean).length : starCount(slot);
+	const total = stars ? stars.filter(Boolean).length : countStars(slot, rooms);
 	const max = stars ? stars.length : maximum;
 	button.setAttribute(
 		"aria-label",
-		`${room ? "区画" : "第1章"}の目標、星${max}個中${total}個獲得`,
+		`${room ? "区画" : `第${area.number}章`}の目標、星${max}個中${total}個獲得`,
 	);
 	button.innerHTML = stars
 		? `${starBand(stars)}<span class="goalLabel">目標</span>`
@@ -46,7 +50,13 @@ function checklist(room: Room, stars: Stars, before?: Stars) {
 	return `<ul class="checklist">${items.join("")}</ul>`;
 }
 
-export function showGoals(slot: Slot, room?: Room) {
+export function showGoals(
+	slot: Slot,
+	room?: Room,
+	area = room ? chapterOf(room) : chapter,
+) {
+	const { rooms } = area;
+	const maximum = rooms.length * 3;
 	const done = cleared(slot);
 	const list = (room ? [room] : rooms).map((item) => {
 		const { id, title } = item.stage;
@@ -56,18 +66,20 @@ export function showGoals(slot: Slot, room?: Room) {
 		return `<section class="roomGoals"><h3>${title}${best ? `<small>ベスト ${best.step}手</small>` : ""}</h3>
 			${checklist(item, roomStars(slot, item))}</section>`;
 	});
-	const total = starCount(slot);
+	const total = countStars(slot, rooms);
 	modal(
-		room ? "区画の目標" : `第1章の星 ${total}/${maximum}`,
+		room ? "区画の目標" : `第${area.number}章の星 ${total}/${maximum}`,
 		`${total === maximum ? `<div class="allStars">${exitSign()} 全${maximum}個を獲得！</div>` : ""}
 		<p>全員脱出で星を1つ獲得。残りの目標は別々の挑戦で達成できます。星の数は区画の解放に影響しません。</p>${list.join("")}`,
 	);
 }
 
 export function renderRewards(slot: Slot, room: Room, before: Stars) {
+	const { rooms } = chapterOf(room);
+	const maximum = rooms.length * 3;
 	const rewards = $("rewards");
 	const stars = roomStars(slot, room);
-	const all = starCount(slot) === maximum;
+	const all = countStars(slot, rooms) === maximum;
 	const heading = all
 		? `${exitSign()} 全${maximum}個を獲得！`
 		: stars.every(Boolean)

@@ -1,5 +1,12 @@
 import type { Occupancy } from "./occupancy";
-import type { World, PersonState, Point, StepResult, Plan } from "./types";
+import type {
+  Crate,
+  World,
+  PersonState,
+  Point,
+  StepResult,
+  Plan,
+} from "./types";
 import { directions, key, same, type StageIndex } from "./stage";
 import { passability, route } from "./routing";
 import { valid, conditionMet } from "./commands";
@@ -59,12 +66,63 @@ function checkMoves(
   }
 }
 
+function pushCrates(
+  intents: Intent[],
+  state: World,
+  index: StageIndex,
+  boxes: DraftList<Crate>,
+  occupancy: Occupancy,
+  walkable: (p: Point) => boolean,
+  { log, fail }: Pick<StepEvents, "log" | "fail">,
+) {
+  // All push destinations are tested against the same starting world.
+  // The person enters the box's old cell, so checkMoves also rejects two pushers.
+  if (!state.boxes.length) return;
+  const occupied = new Map(intents.map((i) => [key(i.target), i.person.id]));
+  for (const { person, target } of intents) {
+    const slot = state.boxes.findIndex((b) => same(b, target));
+    if (slot < 0) continue;
+    const dest = { x: 2 * target.x - person.x, y: 2 * target.y - person.y };
+    const cell = key(dest);
+    if (!walkable(dest) || index.exits.has(cell))
+      return fail(
+        "blocked",
+        "箱の先に空き床がありません。",
+        [person.id],
+        [target, dest],
+      );
+    const other = occupancy.at(cell, state.people);
+    const blockedBy =
+      occupied.get(cell) ??
+      (other && !intents.some((i) => i.person.id === other)
+        ? other
+        : undefined);
+    if (blockedBy)
+      return fail(
+        "same-cell",
+        "箱の移動先が重なります。",
+        [person.id, blockedBy],
+        [dest],
+      );
+    occupied.set(cell, person.id);
+    Object.assign(boxes.edit(slot), dest);
+    log(
+      "push",
+      `箱を (${dest.x}, ${dest.y}) に押しました`,
+      [person.id],
+      [dest],
+      person.pc,
+    );
+  }
+}
+
 export function movePeople(
   state: World,
   plan: Plan,
   index: StageIndex,
   slots: readonly number[],
   people: DraftList<PersonState>,
+  boxes: DraftList<Crate>,
   { log, fail }: StepEvents,
   occupancy: Occupancy,
 ): StepResult | Set<string> {
@@ -149,7 +207,10 @@ export function movePeople(
         break;
       }
     }
-    if (!same(target, person) && !walkable(target))
+    const pushing =
+      command.kind === "move" &&
+      state.boxes.some((b) => b.pushable && same(b, target));
+    if (!same(target, person) && !pushing && !walkable(target))
       return fail(
         "blocked",
         "移動先は壁・閉じた扉・箱・マップの外です。",
@@ -160,6 +221,16 @@ export function movePeople(
   }
   const conflict = checkMoves(intents, state, fail, occupancy);
   if (conflict) return conflict;
+  const blocked = pushCrates(
+    intents,
+    state,
+    index,
+    boxes,
+    occupancy,
+    walkable,
+    { log, fail },
+  );
+  if (blocked) return blocked;
   const signals = new Set<string>();
   for (const intent of intents) {
     const { person, target, complete, operating } = intent;

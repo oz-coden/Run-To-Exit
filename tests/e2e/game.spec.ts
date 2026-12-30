@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
-import { rooms } from "../../src/chapter";
+import { rooms, second } from "../../src/chapter";
 import { newBook } from "../../src/progress";
 type Puzzle = typeof import("../../src/main");
 declare global {
@@ -312,7 +312,9 @@ test("sleeps between board actions and lets a paused move finish drawing", async
 	await example(page);
 	await page.evaluate(() => {
 		window.updateDeltas = [];
-		window.puzzle.game.engine.scene.onUpdate((dt) => window.updateDeltas.push(dt));
+		window.puzzle.game.engine.scene.onUpdate((dt) =>
+			window.updateDeltas.push(dt),
+		);
 	});
 	const sample = () =>
 		page.evaluate(() => ({
@@ -1258,4 +1260,43 @@ test("only announces observed changes from the delayed gate", async ({
 	await press(page, "#rewind");
 	await expect(page.locator("#message")).toBeHidden();
 	await expect(page.locator('[data-key="A5"]')).toHaveAccessibleName(/未確定/);
+});
+
+test("opens the relay chapter from an older save and restores both floors", async ({
+	page,
+}) => {
+	const book = newBook();
+	for (const [i, room] of rooms.slice(0, 4).entries())
+		book.slots[0].best[room.stage.id] = {
+			plan: room.solution,
+			seed: 0,
+			step: [3, 7, 9, 5][i],
+		};
+	await seedBook(page, book);
+	await startChapter(page);
+	await press(page, "#changeChapter");
+	await expect(page.locator("#goals")).toHaveAccessibleName(
+		"第2章の目標、星15個中0個獲得",
+	);
+	for (const [i, room] of second.rooms.entries()) {
+		await press(page, `#levels button:nth-child(${i + 1})`);
+		await expect(page.locator("#app:not([inert]) #title")).toHaveText(
+			room.stage.title.split(" / ")[1],
+		);
+		await example(page);
+		await page.evaluate((n) => {
+			for (let i = 0; i < n; i++)
+				document.querySelector<HTMLButtonElement>("#step")!.click();
+		}, room.target);
+		await page.clock.runFor(64);
+		await expect(page.locator("#phase")).toHaveText("全員脱出！");
+		await home(page);
+	}
+	await page.reload();
+	await bindFacility(page);
+	await expect(page.locator("#goals")).toHaveAccessibleName(
+		"第2章の目標、星15個中10個獲得",
+	);
+	await press(page, "#changeChapter");
+	await expect(page.locator("#levels button.done")).toHaveCount(4);
 });
