@@ -5,7 +5,7 @@ import {
 	Transform,
 	type SceneContext,
 } from "@simpludify/web";
-import { rooms, unlocked, type Room } from "../chapter";
+import { chapter, unlocked, type Room } from "../chapter";
 
 const positions = [
 	[117, 118],
@@ -28,7 +28,13 @@ const shell = [
 	"M-71-52H46L71-27V54H-71Z",
 ];
 
-function moduleArt(i: number, done: boolean, open: boolean, paused: boolean) {
+function moduleArt(
+	number: string,
+	i: number,
+	done: boolean,
+	open: boolean,
+	paused: boolean,
+) {
 	const [x, y] = positions[i];
 	const line = done ? "#82f3c5" : open ? "#ffcf84" : "#47616d";
 	const interior = done ? "#195249" : open ? "#433928" : "#152c37";
@@ -44,14 +50,15 @@ function moduleArt(i: number, done: boolean, open: boolean, paused: boolean) {
   <path d="${shell[i]}" fill="${interior}" stroke="${line}" stroke-width="2.5"/>
   <path d="${shell[i]}" transform="scale(.91 .89)" fill="url(#mesh)" stroke="${line}" opacity=".46"/>
   <path d="M-57-24V-37H-40M55 21V38H38M-52 32h6m3 0h6m3 0h6M31-30h16" stroke="${line}" fill="none" stroke-width="3"/>
-  <text x="-1" y="10" text-anchor="middle" font-size="43" font-weight="bold" fill="${open ? line : "#96aeb8"}">0${i + 1}</text>
+  <text x="-1" y="10" text-anchor="middle" font-size="43" font-weight="bold" fill="${open ? line : "#96aeb8"}">${number}</text>
   <circle cy="37" r="15" fill="${open ? line : "#213e4d"}" stroke="${line}"/>
   <g transform="translate(0 37)">${badge}</g>
  </g>`;
 }
 
 // The floor plan and its hit zones share the same logical world coordinates.
-function diagram(done: Set<string>, paused: Set<string>) {
+function diagram(area: typeof chapter, done: Set<string>, paused: Set<string>) {
+	const { rooms } = area;
 	const paths = tracts
 		.map((d, i) => {
 			const connected = rooms[i + 1].requires.every((id) => done.has(id));
@@ -61,6 +68,7 @@ function diagram(done: Set<string>, paused: Set<string>) {
 	const blocks = rooms
 		.map((room, i) =>
 			moduleArt(
+				room.stage.title.slice(0, 2),
 				i,
 				done.has(room.stage.id),
 				unlocked(room, done),
@@ -85,7 +93,7 @@ function diagram(done: Set<string>, paused: Set<string>) {
  <g fill="none" stroke-linejoin="round">${paths}</g>
  ${blocks}
  <path d="M304 121l11-23 11 23-11-6Z" fill="#698999"/>
- <g fill="#8eafbb" font-size="13" letter-spacing="2"><text x="61" y="35">B1 / CONTROL</text><text x="519" y="423">RTE—01</text></g>
+ <g fill="#8eafbb" font-size="13" letter-spacing="2"><text x="61" y="35">B${area.number} / ${area.code}</text><text x="519" y="423">RTE—0${area.number}</text></g>
  <path d="M56 415h120" stroke="#7293a1" stroke-width="6" stroke-dasharray="18 4"/>
  </svg>`;
 	return {
@@ -97,6 +105,7 @@ export function createDiagram(
 	context: SceneContext,
 	enter: (room: Room) => void,
 ) {
+	let active = chapter;
 	const actor = context.add(new Actor({ id: "facility" }));
 	actor.add(new Transform({ x: 320, y: 224 }));
 	const art = actor.add(
@@ -106,9 +115,10 @@ export function createDiagram(
 		const i = positions.findIndex(
 			([x, y]) => Math.abs(world.x - x) <= 72 && Math.abs(world.y - y) <= 61,
 		);
-		if (i !== -1) enter(rooms[i]);
+		if (i !== -1) enter(active.rooms[i]);
 	});
-	return (done: Set<string>, paused: Set<string>) => {
-		art.source = diagram(done, paused);
+	return (area: typeof chapter, done: Set<string>, paused: Set<string>) => {
+		active = area;
+		art.source = diagram(area, done, paused);
 	};
 }

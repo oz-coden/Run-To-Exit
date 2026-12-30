@@ -1,5 +1,12 @@
 import type { Occupancy } from "./occupancy";
-import type { DoorState, PersonState, Signal, Stage, World } from "./types";
+import type {
+  Crate,
+  DoorState,
+  PersonState,
+  Signal,
+  Stage,
+  World,
+} from "./types";
 import { key, type StageIndex } from "./stage";
 import { DraftList } from "./snapshots";
 import type { StepEvents } from "./events";
@@ -23,6 +30,7 @@ export function updateDoors(
   index: StageIndex,
   world: World,
   people: PersonState[],
+  boxes: Crate[],
   signals: Set<string>,
   { log, fail }: StepEvents,
   occupancy: Occupancy,
@@ -85,7 +93,7 @@ export function updateDoors(
     if (open === door.open && until === door.until) continue;
     if (door.open && !open) {
       const occupant = occupancy.at(key(config), people);
-      if (occupant || index.boxes.has(key(config)))
+      if (occupant || boxes.some((b) => key(b) === key(config)))
         return fail(
           "door-closing",
           `${config.name} が次ステップに閉じますが、マスが占有されています。`,

@@ -24,7 +24,7 @@ nav,
 }
 .brand {
 	font:
-		750 1.07rem/1 system-ui,
+		750 1.07rem / 1 system-ui,
 		sans-serif;
 	letter-spacing: 0.085em;
 	gap: 0.8rem;
@@ -96,7 +96,7 @@ main {
 }
 #sector {
 	font:
-		700 0.875rem/1.1 ui-monospace,
+		700 0.875rem / 1.1 ui-monospace,
 		monospace;
 	letter-spacing: 0.06em;
 	background: #1a353d;
@@ -120,7 +120,7 @@ h2 {
 #time {
 	margin-left: auto;
 	font:
-		600 0.82rem/1 ui-monospace,
+		600 0.82rem / 1 ui-monospace,
 		monospace;
 	color: var(--muted);
 	letter-spacing: 0.09em;
@@ -143,7 +143,7 @@ h2 {
 #world {
 	--s-min-height: 0;
 	width: 100%;
-	aspect-ratio: 10/7;
+	aspect-ratio: 10 / 7;
 	border-radius: 16px;
 }
 #world > .simpludify {
@@ -242,4 +242,12 @@ h2 {
 #slot {
 	margin-left: auto;
 	overflow-wrap: anywhere;
+}
+#changeChapter {
+	width: 100%;
+	min-height: 42px;
+	color: var(--sky);
+	background: #163343;
+	border: 1px solid #346075;
+	margin: 4px 0 8px;
 }

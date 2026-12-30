@@ -3,15 +3,16 @@ import type { Point, Stage, World } from "./types";
 import { directions, key, indexWorld, isFloor, type StageIndex } from "./stage";
 
 export function passability(
-  { grid, boxes, doors, doorSlots }: StageIndex,
+  { grid, doors, doorSlots }: StageIndex,
   world: World,
 ) {
+  const boxes = world.boxes.length ? new Set(world.boxes.map(key)) : undefined;
   return (p: Point) => {
     if (!isFloor(grid, p)) return false;
     const cell = key(p),
       door = doors.get(cell);
     return (
-      !boxes.has(cell) &&
+      !boxes?.has(cell) &&
       (door === undefined || world.doors[doorSlots.get(door)!]?.open)
     );
   };

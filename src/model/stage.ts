@@ -39,7 +39,7 @@ function indexStage(stage: Stage) {
     order: [...actors.keys()].sort().map((id) => actors.get(id)!),
     doorSlots,
     configSlots: doorSlots,
-    boxes: new Set(stage.boxes.map(key)),
+    plates: stage.plates ?? [],
     exits: new Set(stage.exits.map(key)),
     doors: new Map(stage.doors.map((d) => [key(d), d.id])),
     switches: new Map(stage.switches.map((s) => [s.id, s])),
@@ -90,14 +90,12 @@ export function initialWorld(stage: Stage): World {
   )
     throw new Error("Stage must be rectangular");
   const index = indexFor(stage);
-  const { grid, switches } = index;
+  const { grid, plates } = index;
+  const sources = [...stage.switches, ...plates, ...(stage.detectors ?? [])];
+  if (stage.detectors?.some((d) => !index.actors.has(d.actor)))
+    throw Error("Unknown exit detector target");
   if (!stage.people.length) throw new Error("Stage needs a person");
-  for (const group of [
-    stage.people,
-    stage.switches,
-    stage.doors,
-    stage.boxes,
-  ]) {
+  for (const group of [stage.people, sources, stage.doors, stage.boxes]) {
     const ids = group.map((item) => item.id);
     if (ids.some((id) => !id) || new Set(ids).size !== ids.length)
       throw new Error("Object IDs must be nonempty and unique within a group");
@@ -112,6 +110,7 @@ export function initialWorld(stage: Stage): World {
     ...occupied,
     ...stage.exits,
     ...stage.switches,
+    ...plates,
     ...stage.doors,
   ]) {
     if (!isFloor(grid, p)) throw new Error("Stage object outside floor");
@@ -124,7 +123,10 @@ export function initialWorld(stage: Stage): World {
       door.duration < 1
     )
       throw new Error("Invalid door timing");
-    if (!door.switches.length || door.switches.some((id) => !switches.has(id)))
+    if (
+      !door.switches.length ||
+      door.switches.some((id) => !sources.some((s) => s.id === id))
+    )
       throw new Error("Invalid door wiring");
     if (occupiedCells.has(key(door)))
       throw new Error("Initial closed door is occupied");
@@ -142,6 +144,7 @@ export function initialWorld(stage: Stage): World {
         path: null,
       })),
       doors: stage.doors.map((d) => ({ id: d.id, open: false, until: 0 })),
+      boxes: stage.boxes.map((b) => ({ ...b })),
       pending: [],
       cleared: false,
     },

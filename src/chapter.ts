@@ -164,17 +164,36 @@ export const rooms = freeze<Room[]>([
   },
 ]);
 
+import { relayRooms } from "./relay";
 export const chapter = {
+  number: 1,
+  code: "CONTROL",
+  rooms,
   name: "管制復旧",
   required: rooms.slice(0, 3).map((r) => r.stage.id),
   minimum: 4,
 };
-export function unlocked(room: Room, cleared: ReadonlySet<string>) {
-  return room.requires.every((id) => cleared.has(id));
+export const second = {
+  number: 2,
+  code: "RELAY",
+  name: "お互いを助ける",
+  rooms: relayRooms,
+  required: relayRooms.slice(0, 3).map((r) => r.stage.id),
+  minimum: 4,
+};
+export const allRooms = [...rooms, ...relayRooms];
+export function chapterOf(room: Room) {
+  return relayRooms.includes(room) ? second : chapter;
 }
-export function completed(cleared: ReadonlySet<string>) {
+export function unlocked(room: Room, cleared: ReadonlySet<string>) {
   return (
-    chapter.required.every((id) => cleared.has(id)) &&
-    rooms.filter((r) => cleared.has(r.stage.id)).length >= chapter.minimum
+    (chapterOf(room) === chapter || completed(cleared)) &&
+    room.requires.every((id) => cleared.has(id))
+  );
+}
+export function completed(cleared: ReadonlySet<string>, area = chapter) {
+  return (
+    area.required.every((id) => cleared.has(id)) &&
+    area.rooms.filter((r) => cleared.has(r.stage.id)).length >= area.minimum
   );
 }

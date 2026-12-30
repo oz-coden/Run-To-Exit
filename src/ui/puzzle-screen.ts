@@ -1,7 +1,7 @@
 import type { SceneContext } from "@simpludify/web";
 import { playbackCue, type createEffects } from "../audio/effects";
 import { Board } from "../board";
-import { rooms, type Room } from "../chapter";
+import { chapterOf, type Room } from "../chapter";
 import type { resume } from "../interruption";
 import { emptyPlan, same, type LogEntry, type Point } from "../model";
 import { Playback, type PlaybackChange } from "../playback";
@@ -39,7 +39,10 @@ export function createScreen(
 	const { stage } = room;
 	const { signal } = context;
 	const { slot } = store;
-	const children = rooms.filter((r) => r.requires.includes(stage.id));
+	const area = chapterOf(room);
+	document.querySelector(".chapter")!.textContent =
+		`第${area.number}章　${area.name}`;
+	const children = area.rooms.filter((r) => r.requires.includes(stage.id));
 	const next = children.length === 1 ? children[0] : undefined;
 	shell(
 		"puzzle",
@@ -79,6 +82,7 @@ export function createScreen(
 			renderTarget();
 		},
 		() => !dialog.open && surface.contains(document.activeElement),
+		area.number,
 	);
 
 	function focusBoard(cells?: Point[]) {
@@ -110,7 +114,11 @@ export function createScreen(
 	}
 	function renderTarget() {
 		const labels: string[] = p.world.doors.map((d) =>
-			d.open ? "ゲート開放" : "ゲート閉鎖",
+			stage.doors.length > 1
+				? d.id + (d.open ? " 開" : " 閉")
+				: d.open
+					? "ゲート開放"
+					: "ゲート閉鎖",
 		);
 		if (target) labels.push(`(${target.x}, ${target.y})`);
 		const label = labels.join(" · ");
@@ -236,7 +244,9 @@ export function createScreen(
 			pause();
 			const cursor = target;
 			const occupied =
-				cursor && p.world.people.some((a) => !a.escaped && same(a, cursor));
+				cursor &&
+				(p.world.people.some((a) => !a.escaped && same(a, cursor)) ||
+					p.world.boxes.some((b) => same(b, cursor)));
 			editCommands(p, timeline, occupied ? undefined : cursor, mark);
 		},
 		signal,

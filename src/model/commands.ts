@@ -73,7 +73,7 @@ export function commandText(command: Command): string {
     case "until": {
       const c = command.condition;
       return c.kind === "door"
-        ? `扉が${c.open ? "開く" : "閉じる"}まで待機`
+        ? `${c.door === "gate" ? "" : c.door}扉が${c.open ? "開く" : "閉じる"}まで待機`
         : c.kind === "escaped"
           ? `${c.actor} の脱出を待機`
           : `${c.actor} が (${c.x}, ${c.y}) に来るまで待機`;

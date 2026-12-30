@@ -109,8 +109,19 @@ export function commandForm(
 					select("condition", "待つ条件", values) +
 					'<div id="position"></div><p>条件の判定と解除に1手使います。</p>';
 				$("condition").onchange = () => {
-					$("position").innerHTML = val("condition") === "at" ? coords() : "";
+					$("position").innerHTML =
+						val("condition") === "at"
+							? coords()
+							: stage.doors.length > 1 &&
+									["open", "closed"].includes(val("condition"))
+								? select(
+										"gateTarget",
+										"ゲート",
+										stage.doors.map((d) => [d.id, d.name]),
+									)
+								: "";
 				};
+				$("condition").dispatchEvent(new Event("change"));
 			}
 		}
 	}
@@ -138,7 +149,14 @@ export function commandForm(
 							? { kind: k, actor }
 							: k === "at"
 								? { kind: k, actor, x: integer("cx"), y: integer("cy") }
-								: { kind: "door", door: stage.doors[0].id, open: k === "open" },
+								: {
+										kind: "door",
+										door:
+											stage.doors.length > 1
+												? val("gateTarget")
+												: stage.doors[0].id,
+										open: k === "open",
+									},
 				};
 			}
 			default:
@@ -156,6 +174,8 @@ export function commandForm(
 		const field = $<HTMLSelectElement>("condition");
 		field.value = c.kind === "door" ? (c.open ? "open" : "closed") : c.kind;
 		field.dispatchEvent(new Event("change"));
+		if (c.kind === "door" && stage.doors.length > 1)
+			$<HTMLSelectElement>("gateTarget").value = c.door;
 	}
 	kind.onchange = showFields;
 	form.onsubmit = (e) => {

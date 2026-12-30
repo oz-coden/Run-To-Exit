@@ -15,6 +15,7 @@ import {
 	type SceneContext,
 } from "@simpludify/web";
 import { same, type Point, type Stage, type World } from "./model";
+import { pressed } from "./model/sensors";
 import { blueprint } from "./ui/blueprint";
 export const TILE = 48;
 const tiles = SpriteSheet.grid(
@@ -22,14 +23,34 @@ const tiles = SpriteSheet.grid(
 	{
 		frameWidth: 48,
 		frameHeight: 48,
-		names: { floor: 0, wall: 1, s1: 2, s2: 3, closed: 4, open: 5, exit: 6 },
+		names: {
+			floor: 0,
+			wall: 1,
+			s1: 2,
+			s2: 3,
+			closed: 4,
+			open: 5,
+			exit: 6,
+			plate: 7,
+			held: 8,
+			crate: 9,
+		},
 	},
 );
 const peopleSheet = SpriteSheet.grid(
 	new URL("./assets/people.svg", import.meta.url).href,
 	{ frameWidth: 48, frameHeight: 48 },
 );
-type Tile = "floor" | "wall" | "s1" | "s2" | "closed" | "open" | "exit";
+type Tile =
+	| "floor"
+	| "wall"
+	| "s1"
+	| "s2"
+	| "closed"
+	| "open"
+	| "exit"
+	| "plate"
+	| "held";
 export class Board {
 	private readonly size: number;
 	private readonly map: Tilemap<Tile>;
@@ -37,6 +58,7 @@ export class Board {
 		string,
 		{ actor: Actor; position: Transform; visual: Renderable }
 	>();
+	private readonly crates: Transform[] = [];
 	private readonly outlines: ShapeActor[] = [];
 	private readonly paths = new Map<
 		string,
@@ -54,13 +76,14 @@ export class Board {
 		select: (id: string) => void,
 		pick: (point: Point) => void,
 		canTarget: () => boolean,
+		floor: number,
 	) {
 		this.state = initial;
 		this.cursor = { ...stage.exits[0] };
 		const size = (this.size = stage.rows[0].length <= 9 ? 66 : TILE);
 		const x = (640 - stage.rows[0].length * size) / 2;
 		const y = (448 - stage.rows.length * size) / 2;
-		blueprint(context, stage, size, x, y);
+		blueprint(context, stage, size, x, y, floor);
 		this.map = new Tilemap<Tile>({
 			id: "building",
 			sheet: tiles,
@@ -81,6 +104,19 @@ export class Board {
 		stage.doors.forEach((door, i) =>
 			this.map.set(door.x, door.y, initial.doors[i].open ? "open" : "closed"),
 		);
+		for (const b of stage.boxes) {
+			const actor = new Actor({ id: "crate-" + b.id });
+			this.crates.push(actor.add(new Transform()));
+			actor.add(
+				new Renderable({
+					width: size * 0.8,
+					height: size * 0.8,
+					source: tiles.get(9),
+					zIndex: 3,
+				}),
+			);
+			context.add(actor);
+		}
 		for (const [i, p] of stage.people.entries()) {
 			const actor = new Actor({ id: `person-${p.id}` });
 			const position = actor.add(new Transform());
@@ -164,6 +200,20 @@ export class Board {
 				escaped: old.escaped,
 			});
 		}
+		for (const pad of this.stage.plates ?? [])
+			this.map.set(
+				pad.x,
+				pad.y,
+				pressed(pad, state.people, state.boxes) ? "held" : "plate",
+			);
+		for (const [i, box] of state.boxes.entries()) {
+			const old = previous.boxes[i];
+			this.paths.set("crate-" + box.id, {
+				from: this.map.tileToWorld(old.x, old.y, { center: true }),
+				to: this.map.tileToWorld(box.x, box.y, { center: true }),
+				escaped: false,
+			});
+		}
 		this.state = state;
 		this.progress = animate ? 0 : 1;
 		if (animate) {
@@ -224,6 +274,11 @@ export class Board {
 	}
 	private draw(): void {
 		const alpha = this.progress;
+		for (const [i, b] of this.state.boxes.entries()) {
+			const { from, to } = this.paths.get("crate-" + b.id)!;
+			this.crates[i].x = from.x + (to.x - from.x) * alpha;
+			this.crates[i].y = from.y + (to.y - from.y) * alpha;
+		}
 		for (const p of this.state.people) {
 			const old = this.paths.get(p.id)!,
 				view = this.people.get(p.id)!;
