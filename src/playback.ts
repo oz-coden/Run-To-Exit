@@ -1,5 +1,6 @@
-import { futurePlan, replayTo, reviseRun, sameProgram } from "./timeline";
-import { commandLimit, type Program } from "./plans";
+import { futurePlan, replayTo, reviseRun } from "./timeline";
+import { sameProgram } from "./actions";
+import { checkCommandLimit, type Program } from "./plans";
 import { StepClock } from "@simpludify/simulation";
 import {
 	initialWorld,
@@ -55,13 +56,7 @@ export class Playback {
 	}
 	setCommands(id: string, items: Command[]) {
 		if (!this.canEdit(id)) throw new Error("この人物は編集できません。");
-		// A route expanded into individual turns can temporarily exceed the
-		// limit. Keep deletion and reordering available until it fits again.
-		if (
-			items.length > commandLimit &&
-			(!this.revision || items.length > this.revision[id].length)
-		)
-			throw new Error(`1人につき${commandLimit}命令まで追加できます。`);
+		checkCommandLimit(items, this.revision?.[id].length);
 		this.editablePlan[id] = items;
 	}
 	loadDraft(plan: Plan, seed = 0) {

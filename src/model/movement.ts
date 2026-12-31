@@ -8,7 +8,8 @@ import type {
   Plan,
 } from "./types";
 import { directions, key, same, type StageIndex } from "./stage";
-import { passability, route, forPerson } from "./routing";
+import { route } from "./routing";
+import { terrainAccess } from "./terrain";
 import { valid, conditionMet } from "./commands";
 import type { StepEvents } from "./events";
 import type { DraftList } from "./snapshots";
@@ -18,6 +19,7 @@ interface Intent {
   target: Point;
   complete: boolean;
   operating?: string;
+  push?: number;
 }
 
 function checkMoves(
@@ -72,16 +74,15 @@ function pushCrates(
   index: StageIndex,
   boxes: DraftList<Crate>,
   occupancy: Occupancy,
-  walkable: (p: Point) => boolean,
+  canPlaceCrate: (p: Point) => boolean,
   { log, fail }: Pick<StepEvents, "log" | "fail">,
 ) {
   // All push destinations are tested against the same starting world.
   // The person enters the box's old cell, so checkMoves also rejects two pushers.
   if (!state.boxes.length) return;
   const occupied = new Map(intents.map((i) => [key(i.target), i.person.id]));
-  for (const { person, target } of intents) {
-    const slot = state.boxes.findIndex((b) => same(b, target));
-    if (slot < 0) continue;
+  for (const { person, target, push: slot } of intents) {
+    if (slot === undefined) continue;
     const dest = { x: 2 * target.x - person.x, y: 2 * target.y - person.y };
     const cell = key(dest);
     if (state.boxes[slot].heavy && !index.traits.get(person.id)?.has("strong"))
@@ -91,7 +92,7 @@ function pushCrates(
         [person.id],
         [target],
       );
-    if (!walkable(dest) || index.exits.has(cell) || index.narrow.has(cell))
+    if (!canPlaceCrate(dest))
       return fail(
         "blocked",
         "箱の先に空き床がありません。",
@@ -133,7 +134,7 @@ export function movePeople(
   { log, fail }: StepEvents,
   occupancy: Occupancy,
 ): StepResult | Set<string> {
-  const free = passability(index, state);
+  const terrain = terrainAccess(index, state);
   const intents: Intent[] = [];
   // Sorting IDs makes outcome and log ordering independent of the stage's person roster.
   for (const slot of slots) {
@@ -142,7 +143,6 @@ export function movePeople(
     const command = plan[current.id]?.[current.pc];
     if (!command) continue; // The clock advances even if every program is exhausted.
     const person = people.edit(slot);
-    const walkable = forPerson(index, person.id, free);
     if (!valid(command, index))
       return fail(
         "invalid-command",
@@ -169,7 +169,8 @@ export function movePeople(
         break;
       }
       case "go": {
-        if (!person.path) person.path = route(person, command, walkable);
+        if (!person.path)
+          person.path = route(person, command, terrain.walkable(person.id));
         if (!person.path)
           return fail(
             "unreachable",
@@ -225,31 +226,45 @@ export function movePeople(
         break;
       }
     }
-    if (index.narrow.size && index.narrow.has(key(target)) && !walkable(target))
+    const access = same(target, person)
+      ? "free"
+      : terrain.entry(target, person.id, command.kind === "move");
+    if (access === "narrow")
       return fail(
         "trait-required",
         "狭い通路を通るには「小柄」が必要です。",
         [person.id],
         [target],
       );
-    const pushing =
-      command.kind === "move" &&
-      state.boxes.some((b) => b.pushable && same(b, target));
-    if (!same(target, person) && !pushing && !walkable(target))
+    if (access === "blocked")
       return fail(
         "blocked",
         "移動先は壁・閉じた扉・箱・マップの外です。",
         [person.id],
         [target],
       );
-    intents.push({ person, target, complete, operating });
+    intents.push({
+      person,
+      target,
+      complete,
+      operating,
+      push: access === "free" ? undefined : access.push,
+    });
   }
   const conflict = checkMoves(intents, state, fail, occupancy);
   if (conflict) return conflict;
-  const blocked = pushCrates(intents, state, index, boxes, occupancy, free, {
-    log,
-    fail,
-  });
+  const blocked = pushCrates(
+    intents,
+    state,
+    index,
+    boxes,
+    occupancy,
+    terrain.canPlaceCrate,
+    {
+      log,
+      fail,
+    },
+  );
   if (blocked) return blocked;
   const signals = new Set<string>();
   for (const intent of intents) {

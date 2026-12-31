@@ -1,56 +1,24 @@
 import type { Room } from "./chapter";
-import { stage } from "./stage";
+import { freeze } from "./model";
 import {
-  freeze,
-  type Command,
-  type Direction,
-  type Door,
-  type LogEntry,
-} from "./model";
+  gate,
+  pair,
+  signal,
+  pad,
+  point,
+  up,
+  right,
+  down,
+  left,
+  wait,
+  interact,
+  wall,
+} from "./crew";
+import { exitTogether, exitsBefore, moveEveryStep } from "./challenges";
 
-const point = (x: number, y: number) => ({ x, y });
-const pair = (ax: number, ay: number, bx: number, by: number) => [
-  { ...stage.people[0], x: ax, y: ay },
-  { ...stage.people[1], x: bx, y: by },
-];
-const gate = (
-  id: string,
-  x: number,
-  y: number,
-  source: string,
-  duration: number,
-): Door => ({
-  id,
-  name: id + "ゲート",
-  x,
-  y,
-  switches: [source],
-  mode: "any",
-  delay: 0,
-  duration,
-});
-const pad = (x: number, y: number) => ({ id: "pad", name: "感圧板", x, y });
 const box = (x: number, y: number) => ({ id: "cargo", pushable: true, x, y });
-const signal = (n: number, x: number, y: number) => ({
-  id: "s" + n,
-  name: "スイッチ S" + n,
-  x,
-  y,
-});
 const rescue = [{ id: "rescue", actor: "A" }];
-const move =
-  (direction: Direction) =>
-  (count: number): Command => ({ kind: "move", direction, count });
-const right = move("right"),
-  left = move("left"),
-  down = move("down"),
-  up = move("up");
-const wait = (steps: number): Command => ({ kind: "wait", steps });
-const use = (target: string): Command => ({ kind: "interact", target });
-const out = (logs: readonly LogEntry[], actor: string) =>
-  logs.find((e) => e.kind === "escape" && e.actors[0] === actor)!.step;
-const wall = "###########",
-  wide = "#############";
+const wide = "#############";
 export const relayRooms = freeze<Room[]>([
   {
     stage: {
@@ -77,9 +45,12 @@ export const relayRooms = freeze<Room[]>([
     clue: "S1は下の扉を3手、S2は上の扉を4手開く。相手が通る時刻に合わせよう。",
     target: 8,
     challenge: "ふたりが同時に脱出",
-    qualifies: (logs) => out(logs, "A") === out(logs, "B"),
-    solution: { A: [wait(1), use("s1"), right(6)], B: [use("s2"), left(6)] },
-    failure: { A: [use("s1"), right(6)], B: [use("s2"), left(6)] },
+    qualifies: exitTogether,
+    solution: {
+      A: [wait(1), interact("s1"), right(6)],
+      B: [interact("s2"), left(6)],
+    },
+    failure: { A: [interact("s1"), right(6)], B: [interact("s2"), left(6)] },
   },
   {
     stage: {
@@ -107,7 +78,7 @@ export const relayRooms = freeze<Room[]>([
     clue: "緑の感圧板に乗ると次の手から開く。ベニが扉を出る手まで、アオは離れるのを待とう。",
     target: 8,
     challenge: "アオが先に脱出",
-    qualifies: (logs) => out(logs, "A") < out(logs, "B"),
+    qualifies: exitsBefore("A", "B"),
     solution: { A: [down(1), wait(1), down(2), right(4)], B: [right(7)] },
     failure: { A: [down(3), right(4)], B: [right(7)] },
   },
@@ -168,9 +139,7 @@ export const relayRooms = freeze<Room[]>([
     clue: "アオが脱出した次の手から、下の扉が3手だけ開く。ベニはどこで時間を合わせる？",
     target: 9,
     challenge: "ふたりとも毎手移動して脱出",
-    qualifies: (logs) =>
-      logs.filter((e) => e.kind === "move").length ===
-      out(logs, "A") + out(logs, "B"),
+    qualifies: moveEveryStep,
     solution: { A: [right(4)], B: [wait(1), right(8)] },
     failure: { A: [right(4)], B: [right(8)] },
   },
@@ -210,11 +179,11 @@ export const relayRooms = freeze<Room[]>([
       !logs.some((e) => e.kind === "wait" || e.kind === "release"),
     solution: {
       A: [right(2), up(1), right(2), wait(1), right(4)],
-      B: [left(5), use("s1"), left(3), wait(1), left(2)],
+      B: [left(5), interact("s1"), left(3), wait(1), left(2)],
     },
     failure: {
       A: [right(2), up(1), right(2), wait(1), right(4)],
-      B: [left(5), use("s1"), left(5)],
+      B: [left(5), interact("s1"), left(5)],
     },
   },
 ]);

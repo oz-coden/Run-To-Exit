@@ -5,6 +5,7 @@ import {
 	type Point,
 	type Stage,
 } from "../model";
+import { moveLimit, waitLimit } from "../plans";
 import { $, guard, val } from "./widgets";
 
 function select(id: string, label: string, values: [string, string][]) {
@@ -29,6 +30,15 @@ function integer(id: string) {
 		);
 	}
 	return n;
+}
+
+function showField(fields: HTMLElement, id: string, visible: boolean) {
+	const field = fields.querySelector<HTMLInputElement | HTMLSelectElement>(
+		"#" + id,
+	);
+	if (!field) return;
+	field.disabled = !visible;
+	field.closest("label")!.hidden = !visible;
 }
 
 export function commandForm(
@@ -84,13 +94,13 @@ export function commandForm(
 						["right", "→ 右"],
 						["down", "↓ 下"],
 						["left", "← 左"],
-					]) + number("length", "マス数", 50);
+					]) + number("length", "マス数", moveLimit);
 				break;
 			case "go":
 				fields.innerHTML = coords();
 				break;
 			case "wait":
-				fields.innerHTML = number("length", "待機するステップ数", 100);
+				fields.innerHTML = number("length", "待機するステップ数", waitLimit);
 				break;
 			case "interact":
 				fields.innerHTML = select(
@@ -113,43 +123,57 @@ export function commandForm(
 						["open", "ゲートが開く"],
 						["closed", "ゲートが閉じる"],
 					);
+				// Keep each input mounted while the condition changes so switching
+				// between gate and actor conditions preserves both selections.
 				fields.innerHTML =
 					select("condition", "待つ条件", values) +
-					'<div id="position"></div><p>条件の判定と解除に1手使います。</p>';
-				$("condition").onchange = () => {
-					const k = val("condition");
-					const choose =
-						(k === "at" || k === "escaped") && others.length > 1
-							? select(
-									"actorTarget",
-									"待つ相手",
-									others.map((p) => [p.id, p.id + " " + p.name]),
-								)
-							: "";
-					const selected =
-						document.querySelector<HTMLSelectElement>("#actorTarget")?.value;
-					$("position").innerHTML =
-						choose +
-						(val("condition") === "at"
-							? coords()
-							: stage.doors.length > 1 &&
-									["open", "closed"].includes(val("condition"))
-								? select(
-										"gateTarget",
-										"ゲート",
-										stage.doors.map((d) => [d.id, d.name]),
-									)
-								: "");
-					if (choose && selected)
-						$<HTMLSelectElement>("actorTarget").value = selected;
-				};
-				$("condition").dispatchEvent(new Event("change"));
+					(stage.doors.length > 1
+						? select(
+								"gateTarget",
+								"ゲート",
+								stage.doors.map((d) => [d.id, d.name]),
+							)
+						: "") +
+					(others.length > 1
+						? select(
+								"actorTarget",
+								"待つ相手",
+								others.map((p) => [p.id, p.id + " " + p.name]),
+							)
+						: "") +
+					coords() +
+					"<p>条件の判定と解除に1手使います。</p>";
+				const condition = $<HTMLSelectElement>("condition");
+				const saved =
+					previous?.kind === "until" ? previous.condition : undefined;
+				if (saved) {
+					condition.value =
+						saved.kind === "door"
+							? saved.open
+								? "open"
+								: "closed"
+							: saved.kind;
+					if (saved.kind === "door" && stage.doors.length > 1)
+						$<HTMLSelectElement>("gateTarget").value = saved.door;
+					if (saved.kind !== "door" && others.length > 1)
+						$<HTMLSelectElement>("actorTarget").value = saved.actor;
+				}
+				function showTargets() {
+					const kind = condition.value;
+					const gate = kind === "open" || kind === "closed";
+					showField(fields, "gateTarget", gate);
+					showField(fields, "actorTarget", !gate);
+					showField(fields, "cx", kind === "at");
+					showField(fields, "cy", kind === "at");
+				}
+				condition.onchange = showTargets;
+				showTargets();
 			}
 		}
 	}
 	function command(): Command {
 		const actor =
-			document.querySelector<HTMLSelectElement>("#actorTarget")?.value ??
+			form.querySelector<HTMLSelectElement>("#actorTarget")?.value ??
 			others[0]?.id;
 		switch (kind.value) {
 			case "move":
@@ -193,16 +217,6 @@ export function commandForm(
 		$<HTMLSelectElement>("direction").value = previous.direction;
 	if (previous?.kind === "interact")
 		$<HTMLSelectElement>("device").value = previous.target;
-	if (previous?.kind === "until") {
-		const c = previous.condition;
-		const field = $<HTMLSelectElement>("condition");
-		field.value = c.kind === "door" ? (c.open ? "open" : "closed") : c.kind;
-		field.dispatchEvent(new Event("change"));
-		if (c.kind !== "door" && others.length > 1)
-			$<HTMLSelectElement>("actorTarget").value = c.actor;
-		if (c.kind === "door" && stage.doors.length > 1)
-			$<HTMLSelectElement>("gateTarget").value = c.door;
-	}
 	kind.onchange = showFields;
 	form.onsubmit = (e) => {
 		e.preventDefault();
