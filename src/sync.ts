@@ -1,3 +1,4 @@
+import { escapeStep, exitsBefore, moveEveryStep } from "./challenges";
 import type { Room, Chapter } from "./chapter";
 import { freeze } from "./model";
 import {
@@ -13,7 +14,6 @@ import {
   up,
   wait,
   use,
-  out,
   wall,
   hall,
 } from "./crew";
@@ -102,8 +102,9 @@ const rooms = freeze<Room[]>([
     target: 8,
     challenge: "ワカが2番目に脱出",
     qualifies: (log) =>
-      out(log, "A") < out(log, "D") &&
-      out(log, "D") < Math.min(out(log, "B"), out(log, "C")),
+      escapeStep(log, "A") < escapeStep(log, "D") &&
+      escapeStep(log, "D") <
+        Math.min(escapeStep(log, "B"), escapeStep(log, "C")),
     solution: {
       A: [right(3)],
       B: [down(1), wait(2), left(4)],
@@ -156,11 +157,7 @@ const rooms = freeze<Room[]>([
     clue: "アオの4歩にワカの2歩を合わせる。中央のふたりは扉の前で待ち、外側が脱出した次の手で入ろう。",
     target: 7,
     challenge: "全員が毎手移動して脱出",
-    qualifies: (log) =>
-      log.filter((e) => e.kind === "move").length ===
-      log
-        .filter((e) => e.kind === "escape")
-        .reduce((sum, e) => sum + e.step, 0),
+    qualifies: moveEveryStep,
     solution: {
       A: [down(4)],
       B: [down(2), wait(2), down(3)],
@@ -208,7 +205,7 @@ const rooms = freeze<Room[]>([
     clue: "アオが板を踏んだ次の手でワカが扉に入る。ワカが板に乗る手でアオは右へ。アオの脱出まで板を離さないで。",
     target: 10,
     challenge: "スミがベニより先に脱出",
-    qualifies: (log) => out(log, "C") < out(log, "B"),
+    qualifies: exitsBefore("C", "B"),
     solution: {
       A: [down(2), wait(1), right(2)],
       B: [wait(4), right(5)],
@@ -263,7 +260,7 @@ const rooms = freeze<Room[]>([
     clue: "箱を下に2回押す。ワカが板に乗る手でスミは端末を操作。次にアオが左の扉を通り、脱出したら中央のふたりが続こう。",
     target: 10,
     challenge: "ベニがスミより先に脱出",
-    qualifies: (log) => out(log, "B") < out(log, "C"),
+    qualifies: exitsBefore("B", "C"),
     solution: {
       A: [down(2), wait(2), down(3)],
       B: [down(2), wait(4), right(2), up(2)],

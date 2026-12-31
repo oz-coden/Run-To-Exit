@@ -12,22 +12,25 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。ブラウ�
 | --- | --- |
 | `src/model.ts` | モデルの公開窓口 |
 | `src/model/types.ts`, `stage.ts` | データ型、ステージ検証、初期状態と索引 |
-| `src/model/commands.ts`, `routing.ts` | 命令と条件、経路と通行規則 |
+| `src/model/commands.ts`, `routing.ts`, `terrain.ts` | 命令と条件、経路と通行規則 |
 | `src/model/advance.ts`, `events.ts` | 1ステップの確定と失敗、ログ |
 | `src/model/movement.ts`, `occupancy.ts`, `doors.ts` | 移動候補と衝突、占有位置、扉の信号と開閉 |
 | `src/model/snapshots.ts`, `run.ts` | 変更した行の複製、確定した世界と履歴、確定ステップの再計算 |
-| `src/plans.ts` | 命令のスキーマ、保存形式、ステージと規則の照合 |
+| `src/plans.ts` | 命令数・移動距離・待機時間の上限、命令のスキーマ、保存形式、ステージと規則の照合 |
 | `src/planning-room.ts` | 2〜4人の編集権限、承認、再接続の検証用管理側 |
 | `index.html`、`src/style.css`、`src/ui/*.css` | 画面の構造、盤面の表示領域、操作欄と画面サイズ別の配置 |
-| `src/chapter.ts`、`src/campaign.ts`、`src/control.ts`、`src/relay.ts`、`src/roles.ts`、`src/sync.ts`、`src/crew.ts`、`src/stage.ts` | 章の進行条件、各区画の導入文・地形・設備・人物・攻略例・失敗例・目標手数・お題の判定 |
+| `src/chapter.ts`、`src/campaign.ts`、`src/control.ts`、`src/relay.ts`、`src/roles.ts`、`src/sync.ts`、`src/stage.ts` | 章の進行条件、各区画の導入文・地形・設備・人物・攻略例・失敗例・目標手数・お題の判定 |
+| `src/crew.ts`、`src/challenges.ts` | 章をまたいで使う人物・設備・命令の定義と、脱出順・同時脱出・毎手移動の判定 |
 | `src/progress.ts`、`src/storage.ts` | スロットの管理、成功計画、星の集計、中断データの登録・削除、IndexedDB トランザクション |
 | `src/interruption.ts` | 中断データの作成・検証、実行の復元、旧規則の衝突の再判定 |
 | `src/ui/facility.ts`、`plan-view.ts`、`slot-manager.ts` | 施設図、区画選択とセーブ管理 |
 | `src/ui/stars.ts` | 区画と章の星、目標一覧、クリア時の獲得表示 |
 | `src/board.ts` | Tilemap、SpriteSheet、人物ActorとComponent、補間、PointerEventとScene所有のAction入力 |
 | `src/main.ts` | Game の起動、シーン遷移、全画面制御、エラー表示、終了 |
-| `src/timeline.ts` | 行動単位の参照・編集、命令の再構成、履歴の再計算 |
-| `src/ui/timeline.ts` | 5ステップ単位の表示、行動の選択と置換 |
+| `src/actions.ts` | 行動単位の参照・挿入・変更・削除、空き時間の待機、連続する行動の結合 |
+| `src/timeline.ts` | 確定済みの行動と残りの命令の復元、変更後の計画の再計算 |
+| `src/ui/timeline.ts` | 人物・手数の選択、ページ移動、編集操作の受付 |
+| `src/ui/timeline-view.ts` | 5手ずつの表示、待機の予告、読み上げ名、フォーカスの復元 |
 | `src/audio/cues.ts`、`effects.ts` | 波形の生成、イベントの優先順位、音量とシーンに属する音源 |
 | `src/playback.ts` | 再実行用の下書き、実行中の Run、続きの編集、StepClock による再生・停止・巻き戻し |
 | `src/ui/playback-status.ts` | 実行状態、衝突位置、条件成立、下書きの案内文 |
@@ -39,6 +42,10 @@ Simpludify の [npm 配布版](../README.md#開発環境)を使う。ブラウ�
 | `src/assets/*.svg` | 独自に作成したタイルと人物の図形 |
 | `tests/unit` | Nodeでの世界更新検証 |
 | `tests/e2e` | プレイヤーの操作による本番バンドル検証 |
+
+## 続きの編集
+
+実行途中の自動移動は、残りの経路を方向別の移動命令に展開する。展開によって一時的に1人50命令を超えた場合も、命令数を増やさない編集は受け付ける。行動表と詳細な命令一覧は同じ上限判定を使う。適用時には実行済みの部分とつなぎ直した計画を50命令以内に制限する。検証に失敗しても、現在の実行と編集中の内容を保持する。
 
 ## 章の進行と保存
 

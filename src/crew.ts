@@ -1,11 +1,4 @@
-import type {
-  Command,
-  Direction,
-  Door,
-  LogEntry,
-  Person,
-  Trait,
-} from "./model";
+import type { Command, Direction, Door, Person, Trait } from "./model";
 const point = (x: number, y: number) => ({ x, y });
 const roster = {
   A: ["アオ", 0x75d5ef],
@@ -13,14 +6,23 @@ const roster = {
   C: ["スミ", 0xcbb2ff],
   D: ["ワカ", 0xa7ed9d],
 } as const;
+function member(id: keyof typeof roster, x: number, y: number): Person {
+  const [name, color] = roster[id];
+  return { id, name, color, x, y };
+}
+
+export const pair = (ax: number, ay: number, bx: number, by: number) => [
+  member("A", ax, ay),
+  member("B", bx, by),
+];
+
 export function person(
   id: keyof typeof roster,
   x: number,
   y: number,
   ...traits: Trait[]
 ): Person {
-  const [name, color] = roster[id];
-  return { id, name, color, x, y, traits };
+  return { ...member(id, x, y), traits };
 }
 function gate(
   id: string,
@@ -40,6 +42,16 @@ function gate(
     delay: 0,
   };
 }
+export const centralGate = (sources: string[]): Door => ({
+  ...gate("gate", 5, 3, sources, 6),
+  name: "中央ゲート",
+});
+export const signal = (n: number, x: number, y: number) => ({
+  id: "s" + n,
+  name: "スイッチ S" + n,
+  x,
+  y,
+});
 const pad = (x: number, y: number) => ({ id: "pad", name: "感圧板", x, y });
 const terminal = (x: number, y: number) => ({
   id: "s1",
@@ -62,10 +74,10 @@ const right = move("right"),
   down = move("down"),
   left = move("left"),
   up = move("up");
+export const go = (x: number, y: number): Command => ({ kind: "go", x, y });
 const wait = (steps: number): Command => ({ kind: "wait", steps });
-const use: Command = { kind: "interact", target: "s1" };
-const out = (log: readonly LogEntry[], id: string) =>
-  log.find((e) => e.kind === "escape" && e.actors[0] === id)!.step;
+const interact = (target: string): Command => ({ kind: "interact", target });
+const use = interact("s1");
 const wall = "###########",
   hall = "#.........#";
 
@@ -79,7 +91,7 @@ export {
   down,
   wait,
   use,
-  out,
+  interact,
   wall,
   hall,
   left,

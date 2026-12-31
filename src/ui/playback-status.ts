@@ -1,6 +1,6 @@
 import { commandText, type Conflict } from "../model";
 import type { Playback } from "../playback";
-import { duration } from "../timeline";
+import { duration } from "../actions";
 import type { Mark } from "./command-editor";
 
 export function phase(p: Playback) {

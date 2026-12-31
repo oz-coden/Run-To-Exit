@@ -1,37 +1,19 @@
-import {
-  freeze,
-  type Command,
-  type LogEntry,
-  type Plan,
-  type Stage,
-} from "./model";
+import { freeze, type Command, type Stage } from "./model";
 import { stage as relay, solution, collisionExample } from "./stage";
 
 import type { Room } from "./chapter";
-function escapeStep(logs: readonly LogEntry[], actor: string) {
-  return logs.find((e) => e.kind === "escape" && e.actors[0] === actor)!.step;
-}
-const move = (direction: "left" | "right", count: number): Command => ({
-  kind: "move",
-  direction,
-  count,
-});
-const wait = (steps: number): Command => ({ kind: "wait", steps });
-const go = (x: number, y: number): Command => ({ kind: "go", x, y });
-const signal: Command = { kind: "interact", target: "s1" };
+import { escapeStep, exitsBefore, moveEveryStep } from "./challenges";
+import { right, left, wait, use, go, centralGate, signal, pair } from "./crew";
+
 const untilOpen: Command = {
   kind: "until",
   condition: { kind: "door", door: "gate", open: true },
 };
-const pair = (a: number, b: number, y: number) => [
-  { ...relay.people[0], x: a, y },
-  { ...relay.people[1], x: b, y },
-];
 const exit: Stage = {
   id: "one-exit-v1",
   title: "01 / 出口はひとつ",
   rows: ["#########", "#########", "#.......#", "#########", "#########"],
-  people: pair(2, 6, 2),
+  people: pair(2, 2, 6, 2),
   exits: [{ x: 4, y: 2 }],
   switches: [],
   doors: [],
@@ -48,10 +30,10 @@ const signalRoom: Stage = {
     "######...##",
     "###########",
   ],
-  people: pair(2, 4, 3),
+  people: pair(2, 3, 4, 3),
   exits: [{ x: 8, y: 3 }],
-  switches: [relay.switches[0]],
-  doors: [{ ...relay.doors[0], switches: ["s1"] }],
+  switches: [signal(1, 2, 2)],
+  doors: [centralGate(["s1"])],
   boxes: [],
 };
 const junction: Stage = {
@@ -80,10 +62,10 @@ const delayed: Stage = {
     "##..###...#",
     "###########",
   ],
-  people: pair(8, 6, 4),
+  people: pair(8, 4, 6, 4),
   exits: [{ x: 2, y: 4 }],
-  switches: [{ ...relay.switches[0], x: 8, y: 3 }],
-  doors: [{ ...signalRoom.doors[0], y: 4, delay: 2, duration: 5 }],
+  switches: [signal(1, 8, 3)],
+  doors: [{ ...centralGate(["s1"]), y: 4, delay: 2, duration: 5 }],
   boxes: [],
 };
 export const rooms = freeze<Room[]>([
@@ -92,11 +74,11 @@ export const rooms = freeze<Room[]>([
     requires: [],
     target: 3,
     challenge: "ベニが先に脱出",
-    qualifies: (logs) => escapeStep(logs, "B") < escapeStep(logs, "A"),
+    qualifies: exitsBefore("B", "A"),
     lesson: "移動と待機",
     hint: "2人を緑の出口へ。同時に着くとぶつかります。",
-    solution: { A: [move("right", 2)], B: [wait(1), move("left", 2)] },
-    failure: { A: [move("right", 2)], B: [move("left", 2)] },
+    solution: { A: [right(2)], B: [wait(1), left(2)] },
+    failure: { A: [right(2)], B: [left(2)] },
   },
   {
     stage: signalRoom,
@@ -110,8 +92,8 @@ export const rooms = freeze<Room[]>([
       ),
     lesson: "設備の操作",
     hint: "S1 の隣で「S1 を操作」。ゲートの動きを観察しよう。",
-    solution: { A: [signal, go(8, 3)], B: [wait(1), move("right", 4)] },
-    failure: { A: [signal, go(8, 3)], B: [move("right", 4)] },
+    solution: { A: [use, go(8, 3)], B: [wait(1), right(4)] },
+    failure: { A: [use, go(8, 3)], B: [right(4)] },
   },
   {
     stage: relay,
@@ -130,9 +112,7 @@ export const rooms = freeze<Room[]>([
     requires: [relay.id],
     target: 5,
     challenge: "ふたりとも脱出まで毎手移動",
-    qualifies: (logs) =>
-      logs.filter((e) => e.kind === "move").length ===
-      escapeStep(logs, "A") + escapeStep(logs, "B"),
+    qualifies: moveEveryStep,
     lesson: "通路の譲り合い",
     hint: "相手が角を曲がるとき、同じ手でそのマスに入れます。",
     solution: { A: [go(4, 4)], B: [wait(1), go(4, 4)] },
@@ -148,7 +128,7 @@ export const rooms = freeze<Room[]>([
       !logs.some((e) => e.kind === "operate" && e.actors[0] === "A"),
     lesson: "条件を使った待機",
     hint: "合図のあとも扉は閉じたまま。「詳細な命令」で条件待機を試そう。",
-    solution: { A: [signal, untilOpen, go(2, 4)], B: [untilOpen, go(2, 4)] },
-    failure: { A: [signal, go(2, 4)], B: [wait(1), move("left", 4)] },
+    solution: { A: [use, untilOpen, go(2, 4)], B: [untilOpen, go(2, 4)] },
+    failure: { A: [use, go(2, 4)], B: [wait(1), left(4)] },
   },
 ]);

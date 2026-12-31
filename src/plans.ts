@@ -17,6 +17,21 @@ export interface Program {
 }
 
 export const commandLimit = 50;
+export const moveLimit = 50;
+export const waitLimit = 100;
+
+// An automatic route can expand beyond the limit in an editable tail.
+// Allow edits that do not increase its size. Committing uses the strict limit.
+export function checkCommandLimit(
+  program: readonly Command[],
+  previousLength = 0,
+) {
+  if (program.length > Math.max(commandLimit, previousLength))
+    throw new Error(
+      `実行済みの部分を含めて1人${commandLimit}命令までです。命令を減らしてください。`,
+    );
+}
+
 export const seedValue = integerIn(0, 0xffff_ffff);
 export const storageKey = saveScope + ".draft";
 export const rulesVersion = 2;
@@ -47,9 +62,9 @@ export function planSchema(stage: Stage, limit = commandLimit) {
     move: fields({
       kind: oneOf("move"),
       direction: oneOf("up", "right", "down", "left"),
-      count: integerIn(1, 50),
+      count: integerIn(1, moveLimit),
     }),
-    wait: fields({ kind: oneOf("wait"), steps: integerIn(1, 100) }),
+    wait: fields({ kind: oneOf("wait"), steps: integerIn(1, waitLimit) }),
     go: fields({ kind: oneOf("go"), ...position }),
     interact: fields({ kind: oneOf("interact"), target }),
     until: fields({ kind: oneOf("until"), condition }),

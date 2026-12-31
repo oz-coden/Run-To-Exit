@@ -11,11 +11,15 @@ import {
   futurePlan,
   committedActions,
   reviseRun,
+  replayTo,
+} from "../../src/timeline";
+import {
   actionAt,
   editAction,
   scheduleAction,
-  replayTo,
-} from "../../src/timeline";
+  undoAction,
+  visibleLength,
+} from "../../src/actions";
 import { Playback } from "../../src/playback";
 import { stage, solution, collisionExample } from "../../src/stage";
 import { draftCodec } from "../../src/plans";
@@ -287,4 +291,42 @@ it("pads a selected start time without committing the preview or guessing a rout
     ),
   ).toThrow(/未確定/);
   expect(() => scheduleAction([], 5000, up)).toThrow(/50命令/);
+});
+
+it("lets a player trim an expanded route one action at a time, enforcing the limit on apply", () => {
+  const original: Plan = {
+    A: [{ kind: "go", x: 1, y: 6 }, ...Array(49).fill(wait(1))],
+    B: [],
+  };
+  const player = new Playback(stage, { plan: original, seed: 0 }, vi.fn());
+  player.step();
+  player.beginEdit();
+  const tail = () => player.editablePlan.A;
+  const remove = () => player.setCommands("A", editAction(tail(), 0, null));
+  expect(tail()).toHaveLength(51);
+  expect(() => editAction(tail(), 0, up, true)).toThrow(/50命令/);
+  expect(() => scheduleAction(tail(), 52, up)).toThrow(/50命令/);
+  remove();
+  expect(tail()).toHaveLength(51);
+  expect(tail()[0]).toEqual({ kind: "move", direction: "down", count: 1 });
+  remove();
+  expect(tail()).toHaveLength(50);
+  expect(() => player.finishEdit(true)).toThrow(/50命令/);
+  expect(player.run!.plan).toEqual(original);
+  expect(player.editing).toBeDefined();
+  remove();
+  expect(tail()).toHaveLength(49);
+  player.finishEdit(true);
+  expect(player.run!.plan.A).toHaveLength(50);
+  expect(player.world.step).toBe(1);
+});
+
+it("undoes the final action without guessing the duration of an earlier automatic route", () => {
+  const go: Command = { kind: "go", x: 4, y: 2 };
+  const program = [right(2), go, wait(2)];
+  expect(visibleLength(program)).toBe(3);
+  const shortened = undoAction(program);
+  expect(shortened).toEqual([right(2), go, wait(1)]);
+  expect(undoAction(undoAction(shortened))).toEqual([right(2)]);
+  expect(program).toEqual([right(2), go, wait(2)]);
 });

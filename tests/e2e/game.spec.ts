@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { rooms, second } from "../../src/chapter";
+import { sync } from "../../src/sync";
 import { roles } from "../../src/roles";
 import { newBook } from "../../src/progress";
 type Puzzle = typeof import("../../src/main");
@@ -1305,13 +1306,22 @@ test("opens the relay chapter from an older save and restores both floors", asyn
 	await expect(page.locator("#levels button.done")).toHaveCount(4);
 });
 
-test("opens the fourth chapter and schedules waits in a blank cell without altering the past", async ({ page }) => {
+function bookWithClears(...areas: (typeof rooms)[]) {
 	const book = newBook();
-	for (const area of [rooms, second.rooms, roles.rooms])
+	for (const area of areas)
 		for (const room of area.slice(0, 4))
 			book.slots[0].best[room.stage.id] = {
-				plan: room.solution, seed: 0, step: room.target,
+				plan: room.solution,
+				seed: 0,
+				step: room.target,
 			};
+	return book;
+}
+
+test("opens the fourth chapter and schedules waits in a blank cell without altering the past", async ({
+	page,
+}) => {
+	const book = bookWithClears(rooms, second.rooms, roles.rooms);
 	await seedBook(page, book);
 	await startChapter(page);
 	await expect(page.locator("#sector")).toHaveText("B3");
@@ -1342,5 +1352,120 @@ test("opens the fourth chapter and schedules waits in a blank cell without alter
 	await bindFacility(page);
 	await expect(page.locator("#sector")).toHaveText("B4");
 	await press(page, "#levels button:first-child");
-	await expect(page.locator('#app:not([inert]) [data-key="D5"]')).toHaveAccessibleName(/左へ1歩/);
+	await expect(
+		page.locator('#app:not([inert]) [data-key="D5"]'),
+	).toHaveAccessibleName(/左へ1歩/);
+});
+
+test("keeps the chosen gate when changing a wait condition", async ({
+	page,
+}) => {
+	const book = bookWithClears(rooms, second.rooms);
+	await seedBook(page, book);
+	await startChapter(page);
+	await expect(page.locator("#sector")).toHaveText("B2");
+	await press(page, "#levels button:nth-child(5)");
+	await press(page, "#detail");
+	await page.locator("#kind").selectOption("until");
+	const gate = page.locator("#gateTarget");
+	const condition = page.locator("#condition");
+	await gate.selectOption("左");
+	await condition.selectOption("closed");
+	await expect(gate).toHaveValue("左");
+	await press(page, "#form button");
+	const first = '[data-key="A1"]';
+	await expect(page.locator(first)).toHaveAccessibleName(/左扉が閉じる/);
+	await press(page, first);
+	await press(page, "#detail");
+	await expect(gate).toHaveValue("左");
+	await condition.selectOption("escaped");
+	await condition.selectOption("open");
+	await expect(gate).toHaveValue("左");
+	await press(page, "#form button");
+	await expect(page.locator(first)).toHaveAccessibleName(/左扉が開く/);
+});
+
+test("trims an expanded route from the sheet and only applies a valid plan", async ({
+	page,
+}) => {
+	const book = newBook();
+	for (const room of rooms.slice(0, 2))
+		book.slots[0].best[room.stage.id] = {
+			plan: room.solution,
+			seed: 0,
+			step: room.target,
+		};
+	book.slots[0].paused[rooms[2].stage.id] = {
+		draft: {
+			plan: {
+				A: [
+					{ kind: "go", x: 1, y: 6 },
+					...Array(49).fill({ kind: "wait", steps: 1 }),
+				],
+				B: [],
+			},
+			seed: 0,
+		},
+		run: null,
+		editing: null,
+		selected: "A",
+		speed: 1,
+	};
+	await seedBook(page, book);
+	await startChapter(page);
+	await enter(page, 2);
+	await step(page);
+	await press(page, "#edit");
+	const next = '[data-key="A2"]';
+	const remove = async (expected: RegExp) => {
+		await press(page, next);
+		await press(page, "#remove");
+		await expect(page.locator("#error")).toBeHidden();
+		await expect(page.locator(next)).toHaveAccessibleName(expected);
+	};
+	await remove(/下へ1歩/);
+	await remove(/左へ1歩/);
+	await press(page, "#apply");
+	await expect(page.locator("#error")).toContainText("50命令");
+	await remove(/1ステップ待機/);
+	await press(page, "#apply");
+	await expect(page.locator("#editActions")).toBeHidden();
+	await expect(page.locator("#stepnum")).toHaveText("01");
+	await step(page);
+	await expect(page.locator("#stepnum")).toHaveText("02");
+	await expect(page.locator(next)).toHaveAccessibleName(/1ステップ待機/);
+});
+
+test("keeps actor and coordinate inputs separate from gate waits in a four-person room", async ({
+	page,
+}) => {
+	await seedBook(
+		page,
+		bookWithClears(rooms, second.rooms, roles.rooms, sync.rooms),
+	);
+	await startChapter(page);
+	await expect(page.locator("#sector")).toHaveText("B4");
+	await press(page, "#levels button:nth-child(5)");
+	await press(page, "#detail");
+	await page.locator("#kind").selectOption("until");
+	const gate = page.locator("#gateTarget");
+	const condition = page.locator("#condition");
+	const actor = page.locator("#actorTarget");
+	await gate.selectOption("中");
+	await condition.selectOption("at");
+	await expect(gate).toBeHidden();
+	await actor.selectOption("D");
+	await page.locator("#cx").fill("8");
+	await page.locator("#cy").fill("3");
+	await condition.selectOption("closed");
+	await expect(gate).toHaveValue("中");
+	await expect(actor).toBeHidden();
+	await expect(page.locator("#cx")).toBeDisabled();
+	await condition.selectOption("escaped");
+	await expect(actor).toHaveValue("D");
+	await condition.selectOption("at");
+	await press(page, "#form button");
+	await expect(page.locator('[data-key="A1"]')).toHaveAccessibleName(
+		/D が \(8, 3\)/,
+	);
 });

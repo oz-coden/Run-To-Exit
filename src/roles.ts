@@ -1,3 +1,4 @@
+import { exitTogether, exitsBefore } from "./challenges";
 import type { Room, Chapter } from "./chapter";
 import { freeze, type Point, type Trait } from "./model";
 import {
@@ -11,7 +12,6 @@ import {
   down,
   wait,
   use,
-  out,
   wall,
   hall,
 } from "./crew";
@@ -40,7 +40,7 @@ const rooms = freeze<Room[]>([
     clue: "アオが感圧板に乗ってから、ベニとスミを続けて通そう。最後のひとりが扉を出る手で板を離れられる。",
     target: 11,
     challenge: "スミがベニより先に脱出",
-    qualifies: (l) => out(l, "C") < out(l, "B"),
+    qualifies: exitsBefore("C", "B"),
     solution: {
       A: [right(3), wait(2), right(2), down(2), right(2)],
       B: [wait(2), right(6)],
@@ -66,7 +66,7 @@ const rooms = freeze<Room[]>([
     clue: "ベニが箱を右に2回押しているあいだに、下のふたりを先に進ませよう。移動の列はどこに割り込める？",
     target: 8,
     challenge: "ベニがアオより先に脱出",
-    qualifies: (l) => out(l, "B") < out(l, "A"),
+    qualifies: exitsBefore("B", "A"),
     solution: {
       A: [right(7)],
       B: [right(2), down(2), right(4)],
@@ -91,8 +91,7 @@ const rooms = freeze<Room[]>([
     clue: "端末の上下どちらからも操作できる。スミが3手目に合図を送ると、次の手から上下の扉が3手開く。",
     target: 8,
     challenge: "3人が同時に脱出",
-    qualifies: (l) =>
-      out(l, "A") === out(l, "B") && out(l, "A") === out(l, "C"),
+    qualifies: exitTogether,
     solution: { A: [right(7)], B: [right(6)], C: [right(2), use, right(5)] },
     failure: { A: [right(2), use], B: [right(6)], C: [right(2), use] },
   },
@@ -121,7 +120,7 @@ const rooms = freeze<Room[]>([
     clue: "ベニは感圧板でアオの脱出を待とう。待っているあいだにスミを中央の扉へ通せる。",
     target: 7,
     challenge: "ベニがスミより先に脱出",
-    qualifies: (l) => out(l, "B") < out(l, "C"),
+    qualifies: exitsBefore("B", "C"),
     solution: {
       A: [down(4)],
       B: [down(2), wait(2), down(3)],
@@ -161,7 +160,7 @@ const rooms = freeze<Room[]>([
     clue: "ベニが箱を押し、スミが端末を操作し、アオが上を通る。端末のマスに一度入ると、後ろの仲間を先に通せる。",
     target: 10,
     challenge: "ベニがスミより先に脱出",
-    qualifies: (l) => out(l, "B") < out(l, "C"),
+    qualifies: exitsBefore("B", "C"),
     solution: {
       A: [wait(1), right(8)],
       B: [right(2), down(1), wait(1), down(1), right(5)],
