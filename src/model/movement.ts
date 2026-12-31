@@ -8,7 +8,7 @@ import type {
   Plan,
 } from "./types";
 import { directions, key, same, type StageIndex } from "./stage";
-import { passability, route } from "./routing";
+import { passability, route, forPerson } from "./routing";
 import { valid, conditionMet } from "./commands";
 import type { StepEvents } from "./events";
 import type { DraftList } from "./snapshots";
@@ -84,7 +84,14 @@ function pushCrates(
     if (slot < 0) continue;
     const dest = { x: 2 * target.x - person.x, y: 2 * target.y - person.y };
     const cell = key(dest);
-    if (!walkable(dest) || index.exits.has(cell))
+    if (state.boxes[slot].heavy && !index.traits.get(person.id)?.has("strong"))
+      return fail(
+        "trait-required",
+        "重い箱を押すには「力持ち」が必要です。",
+        [person.id],
+        [target],
+      );
+    if (!walkable(dest) || index.exits.has(cell) || index.narrow.has(cell))
       return fail(
         "blocked",
         "箱の先に空き床がありません。",
@@ -126,7 +133,7 @@ export function movePeople(
   { log, fail }: StepEvents,
   occupancy: Occupancy,
 ): StepResult | Set<string> {
-  const walkable = passability(index, state);
+  const free = passability(index, state);
   const intents: Intent[] = [];
   // Sorting IDs makes outcome and log ordering independent of the stage's person roster.
   for (const slot of slots) {
@@ -135,6 +142,7 @@ export function movePeople(
     const command = plan[current.id]?.[current.pc];
     if (!command) continue; // The clock advances even if every program is exhausted.
     const person = people.edit(slot);
+    const walkable = forPerson(index, person.id, free);
     if (!valid(command, index))
       return fail(
         "invalid-command",
@@ -203,10 +211,27 @@ export function movePeople(
             [device],
           );
         complete = true;
+        if (
+          device.operatorOnly &&
+          !index.traits.get(person.id)?.has("operator")
+        )
+          return fail(
+            "trait-required",
+            "この端末には「設備操作」が必要です。",
+            [person.id],
+            [device],
+          );
         operating = device.id;
         break;
       }
     }
+    if (index.narrow.size && index.narrow.has(key(target)) && !walkable(target))
+      return fail(
+        "trait-required",
+        "狭い通路を通るには「小柄」が必要です。",
+        [person.id],
+        [target],
+      );
     const pushing =
       command.kind === "move" &&
       state.boxes.some((b) => b.pushable && same(b, target));
@@ -221,15 +246,10 @@ export function movePeople(
   }
   const conflict = checkMoves(intents, state, fail, occupancy);
   if (conflict) return conflict;
-  const blocked = pushCrates(
-    intents,
-    state,
-    index,
-    boxes,
-    occupancy,
-    walkable,
-    { log, fail },
-  );
+  const blocked = pushCrates(intents, state, index, boxes, occupancy, free, {
+    log,
+    fail,
+  });
   if (blocked) return blocked;
   const signals = new Set<string>();
   for (const intent of intents) {

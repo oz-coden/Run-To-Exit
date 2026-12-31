@@ -1,10 +1,12 @@
+import { saveScope } from "../save-scope";
 import type { createEffects } from "../audio/effects";
+import { describeTraits } from "./traits";
 import type { Room } from "../chapter";
 import type { Plan } from "../model";
 import type { Program } from "../plans";
 import { $, btn, click, dialog, modal } from "./widgets";
 
-const fontKey = "run-to-exit.font";
+const fontKey = saveScope + ".font";
 const sizes = ["100%", "112.5%", "125%"];
 
 export function setupPreferences() {
@@ -59,12 +61,14 @@ export function showHelp(options?: {
 }) {
 	modal(
 		"遊び方",
-		`<h3>2人を出口へ</h3>
- <p>アオとベニを選び、矢印と待機で行動を入力。再生すると2人が同時に動きます。手ごとに確かめるには「1手進む」を使います。一時停止したら「続きを編集」で次の行動を直せます。</p>
+		`<h3>全員を出口へ</h3>
+ <p>人物を選び、矢印と待機で行動を入力。行動表の空きマスを選んで命令を入れると、その手までの空白が待機になります。再生すると全員が同時に動きます。手ごとに確かめるには「1手進む」を使います。一時停止したら「続きを編集」で次の行動を直せます。</p>
  ${
 		options
 			? `<h3>区画${options.room.stage.title.slice(0, 2)}　${options.room.lesson}</h3>
  <p>${options.room.hint}</p>
+ ${options.room.stage.people.some((a) => a.traits?.length) ? `<h3>人物の特性</h3><p>${options.room.stage.people.map((a) => a.id + " " + a.name + "　" + (describeTraits(a) || "特性なし")).join("<br>")}</p>` : ""}
+ ${options.room.clue ? `<details><summary>ヒントを見る</summary><p>${options.room.clue}</p></details>` : ""}
  <div class="pair"><button id="failCase">衝突例をセット</button><button id="solveCase">攻略例をセット</button>
  ${options.best ? '<button id="best">自己ベストをセット</button>' : ""}</div>
  <p>${options.editing ? "続きの編集を終えてから例を選べます。" : options.live ? "次回用の下書きを置き換えます。「最初に戻す」で反映します。" : "例を選ぶと現在の下書きを置き換えます。"}</p>`

@@ -35,7 +35,7 @@ export function commandForm(
 	stage: Stage,
 	person: string,
 	picked: Point | undefined,
-	selection: { step: number; command: Command } | undefined,
+	selection: { step: number; command?: Command; gap: number } | undefined,
 	submit: (item: Command) => void,
 ) {
 	const previous = selection?.command;
@@ -45,7 +45,14 @@ export function commandForm(
 			: previous?.kind === "until" && previous.condition.kind === "at"
 				? previous.condition
 				: (picked ?? stage.exits[0]);
-	const other = stage.people.find((x) => x.id !== person)!;
+	const previousActor =
+		previous?.kind === "until" && previous.condition.kind !== "door"
+			? previous.condition.actor
+			: undefined;
+	const others = stage.people.filter(
+		(x) => x.id !== person || x.id === previousActor,
+	);
+	const subject = others.length === 1 ? others[0].name : "仲間";
 	const coords = () =>
 		number("cx", "X 座標", stage.rows[0].length - 1, target.x, 0) +
 		number("cy", "Y 座標", stage.rows.length - 1, target.y, 0);
@@ -58,9 +65,10 @@ export function commandForm(
 	if (stage.switches.length) actions.push(["interact", "スイッチを操作"]);
 	const form = $<HTMLFormElement>("form");
 	form.innerHTML =
-		select("kind", selection ? "変更する行動" : "追加する命令", actions) +
+		select("kind", previous ? "変更する行動" : "追加する命令", actions) +
 		`<div id="fields"></div>
- <button class="primary" type="submit">${selection ? selection.step + "手目を変更" : "命令を追加"}</button>`;
+ ${selection?.gap ? `<p>先に${selection.gap}手の待機が入ります。</p>` : ""}
+ <button class="primary" type="submit">${selection ? selection.step + (previous ? "手目を変更" : "手目から追加") : "命令を追加"}</button>`;
 	const device = stage.switches.find((s) => same(s, target));
 	const kind = $<HTMLSelectElement>("kind");
 	if (previous) kind.value = previous.kind;
@@ -90,15 +98,15 @@ export function commandForm(
 					"スイッチ",
 					stage.switches.map((s) => [
 						s.id,
-						`${s.id.toUpperCase()} · (${s.x}, ${s.y})`,
+						`${s.id.toUpperCase()} · (${s.x}, ${s.y})${s.operatorOnly ? " · 設備操作" : ""}`,
 					]),
 				);
 				if (device) $<HTMLSelectElement>("device").value = device.id;
 				break;
 			case "until": {
 				const values: [string, string][] = [
-					["escaped", other.name + "が脱出"],
-					["at", other.name + "が指定座標に到着"],
+					["escaped", subject + "が脱出"],
+					["at", subject + "が指定座標に到着"],
 				];
 				if (stage.doors.length)
 					values.unshift(
@@ -109,8 +117,20 @@ export function commandForm(
 					select("condition", "待つ条件", values) +
 					'<div id="position"></div><p>条件の判定と解除に1手使います。</p>';
 				$("condition").onchange = () => {
+					const k = val("condition");
+					const choose =
+						(k === "at" || k === "escaped") && others.length > 1
+							? select(
+									"actorTarget",
+									"待つ相手",
+									others.map((p) => [p.id, p.id + " " + p.name]),
+								)
+							: "";
+					const selected =
+						document.querySelector<HTMLSelectElement>("#actorTarget")?.value;
 					$("position").innerHTML =
-						val("condition") === "at"
+						choose +
+						(val("condition") === "at"
 							? coords()
 							: stage.doors.length > 1 &&
 									["open", "closed"].includes(val("condition"))
@@ -119,14 +139,18 @@ export function commandForm(
 										"ゲート",
 										stage.doors.map((d) => [d.id, d.name]),
 									)
-								: "";
+								: "");
+					if (choose && selected)
+						$<HTMLSelectElement>("actorTarget").value = selected;
 				};
 				$("condition").dispatchEvent(new Event("change"));
 			}
 		}
 	}
 	function command(): Command {
-		const actor = other.id;
+		const actor =
+			document.querySelector<HTMLSelectElement>("#actorTarget")?.value ??
+			others[0]?.id;
 		switch (kind.value) {
 			case "move":
 				return {
@@ -174,6 +198,8 @@ export function commandForm(
 		const field = $<HTMLSelectElement>("condition");
 		field.value = c.kind === "door" ? (c.open ? "open" : "closed") : c.kind;
 		field.dispatchEvent(new Event("change"));
+		if (c.kind !== "door" && others.length > 1)
+			$<HTMLSelectElement>("actorTarget").value = c.actor;
 		if (c.kind === "door" && stage.doors.length > 1)
 			$<HTMLSelectElement>("gateTarget").value = c.door;
 	}

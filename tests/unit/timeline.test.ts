@@ -13,6 +13,7 @@ import {
   reviseRun,
   actionAt,
   editAction,
+  scheduleAction,
   replayTo,
 } from "../../src/timeline";
 import { Playback } from "../../src/playback";
@@ -262,4 +263,28 @@ it("never turns failed, idle or post-escape steps into movement", () => {
     kind: "go",
   });
   expect(committedActions(idle, 2, 3).size).toBe(0);
+});
+
+it("pads a selected start time without committing the preview or guessing a route length", () => {
+  const base = [right(2), wait(98)];
+  expect(scheduleAction(base, 105, up)).toEqual([
+    right(2),
+    wait(100),
+    wait(3),
+    up,
+  ]);
+  expect(base).toEqual([right(2), wait(98)]);
+  expect(scheduleAction([right(3)], 1, up)).toEqual([right(1), up, right(1)]);
+  expect(scheduleAction([], 0, up)).toEqual([up]);
+  expect(() => scheduleAction([{ kind: "go", x: 3, y: 3 }], 1, up)).toThrow(
+    /未確定/,
+  );
+  expect(() =>
+    scheduleAction(
+      [{ kind: "until", condition: { kind: "escaped", actor: "B" } }],
+      1,
+      up,
+    ),
+  ).toThrow(/未確定/);
+  expect(() => scheduleAction([], 5000, up)).toThrow(/50命令/);
 });

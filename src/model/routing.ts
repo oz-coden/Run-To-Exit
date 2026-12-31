@@ -7,13 +7,13 @@ export function passability(
   world: World,
 ) {
   const boxes = world.boxes.length ? new Set(world.boxes.map(key)) : undefined;
-  return (p: Point) => {
+  return (p: Point): boolean => {
     if (!isFloor(grid, p)) return false;
     const cell = key(p),
       door = doors.get(cell);
     return (
       !boxes?.has(cell) &&
-      (door === undefined || world.doors[doorSlots.get(door)!]?.open)
+      (door === undefined || world.doors[doorSlots.get(door)!]?.open === true)
     );
   };
 }
@@ -37,6 +37,22 @@ export function route(
     })?.steps ?? null
   );
 }
-export function findPath(stage: Stage, world: World, from: Point, to: Point) {
-  return route(from, to, passability(indexWorld(stage, world), world));
+export function forPerson(
+  index: StageIndex,
+  actor: string | undefined,
+  free: (p: Point) => boolean,
+) {
+  if (!index.narrow.size || (actor && index.traits.get(actor)?.has("small")))
+    return free;
+  return (p: Point) => !index.narrow.has(key(p)) && free(p);
+}
+export function findPath(
+  stage: Stage,
+  world: World,
+  from: Point,
+  to: Point,
+  actor = world.people.find((p) => !p.escaped && key(p) === key(from))?.id,
+) {
+  const index = indexWorld(stage, world);
+  return route(from, to, forPerson(index, actor, passability(index, world)));
 }

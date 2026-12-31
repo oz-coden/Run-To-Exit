@@ -10,7 +10,7 @@
 		<meta name="theme-color" content="#0b181f" />
 		<meta
 			name="description"
-			content="2人の行動を計画し、同時に実行する脱出パズル Run To Exit。"
+			content="全員の行動を計画し、同時に実行する脱出パズル Run To Exit。"
 		/>
 	</head>
 	<body>
@@ -102,8 +102,7 @@
 							</div>
 							<div id="ticks"></div>
 						</div>
-						<div id="a" class="lane"></div>
-						<div id="b" class="lane"></div>
+
 					</div>
 					<div class="transport" id="transport">
 						<button id="start" class="primary" data-icon="play">
@@ -131,11 +130,13 @@
 						<strong id="instruction" aria-live="polite">アオの行動を追加</strong
 						><button class="plain" id="undo" data-icon="back">1手消す</button>
 						<div id="modify" class="pair" hidden>
+							<span id="gapInfo" aria-live="polite" hidden></span>
 							<button id="insert">前に待機</button
 							><button id="remove">1手削除</button
 							><button id="unselect">選択解除</button>
 						</div>
 					</div>
+					<div class="actionPad">
 					<div class="keys" id="keys">
 						<button
 							data-dir="left"
@@ -156,6 +157,7 @@
 						<button id="wait">待機</button>
 					</div>
 					<div id="devices" class="pair"></div>
+</div>
 					<div id="rewards" role="status" hidden></div>
 					<div id="message" role="status" hidden></div>
 				</div>

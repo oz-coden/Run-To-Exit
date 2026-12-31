@@ -1,5 +1,6 @@
 import {
 	appendAction,
+	scheduleAction,
 	actionAt,
 	committedActions,
 	duration,
@@ -7,6 +8,7 @@ import {
 	futurePlan,
 } from "../timeline";
 import { commandText, type Command, type Direction, type Plan } from "../model";
+import { describeTraits } from "./traits";
 import type { Playback } from "../playback";
 import { $, btn, icon, guard, click, pad, dialog } from "./widgets";
 
@@ -46,6 +48,12 @@ export function createTimeline(
 	onEdited: () => void,
 ) {
 	const { stage } = p;
+	for (const actor of stage.people) {
+		const lane = document.createElement("div");
+		lane.id = actor.id.toLowerCase();
+		lane.className = "lane";
+		$("sheet").append(lane);
+	}
 	let person = initial,
 		offset = 0,
 		pick: number | null = null;
@@ -68,7 +76,8 @@ export function createTimeline(
 		draw();
 	}
 	function add(c: Command, merge = true) {
-		if (pick !== null) return setCommands(editAction(slots(), pick, c), false);
+		if (pick !== null)
+			return setCommands(scheduleAction(slots(), pick, c), false);
 		const next = slots().slice();
 		if (merge) appendAction(next, c);
 		else next.push(c);
@@ -83,7 +92,15 @@ export function createTimeline(
 	}
 	for (const device of stage.switches) {
 		const b = document.createElement("button");
-		b.textContent = device.id.toUpperCase() + " を操作";
+		const label =
+			device.id.toUpperCase() +
+			" を操作" +
+			(device.operatorOnly ? "（設備操作）" : "");
+		if (stage.people.length > 2 && stage.switches.length === 1) {
+			b.textContent = device.id.toUpperCase();
+			b.setAttribute("aria-label", label);
+			b.title = label;
+		} else b.textContent = label;
 		b.onclick = () => guard(() => add({ kind: "interact", target: device.id }));
 		$("devices").append(b);
 	}
@@ -169,6 +186,11 @@ export function createTimeline(
 				"aria-label",
 				actor.name + "を選ぶ" + (label === "脱出" ? "（脱出済み）" : ""),
 			);
+			const ability = describeTraits(actor);
+			if (ability) {
+				who.title = ability;
+				who.setAttribute("aria-description", ability);
+			}
 			who.setAttribute("aria-pressed", String(chosen));
 			who.disabled = !p.canEdit(actor.id);
 			who.innerHTML = `<span class="mark">${actor.id}</span>${label}`;
@@ -195,12 +217,29 @@ export function createTimeline(
 					active === t && !!conflict && conflict.actors.includes(actor.id),
 				);
 				cell.classList.toggle("picked", selected);
-				const desc = c ? actionLabel(c) : at >= uncertain ? "未確定" : "空き";
+				const preview =
+					!live && chosen && pick !== null && at < pick && !c && at < uncertain;
+				cell.classList.toggle("previewWait", preview);
+				const desc = c
+					? actionLabel(c)
+					: at >= uncertain
+						? "未確定"
+						: preview
+							? "待機予定"
+							: live
+								? "空き"
+								: "空き、ここから追加";
 				const variable = at >= uncertain;
 				cell.setAttribute("aria-label", `${actor.id}、ステップ${t}、${desc}`);
 				cell.title = desc;
-				cell.innerHTML = c ? glyph(c) : variable ? "…" : "<i></i>";
-				cell.disabled = live || !c || !p.canEdit(actor.id);
+				cell.innerHTML = c
+					? glyph(c)
+					: variable
+						? "…"
+						: preview
+							? "待"
+							: "<i></i>";
+				cell.disabled = live || variable || !p.canEdit(actor.id);
 				if (!cell.disabled) cell.setAttribute("aria-pressed", String(selected));
 				cell.onclick = () =>
 					guard(() => {
@@ -216,26 +255,38 @@ export function createTimeline(
 		$("paging").style.visibility = max <= windowSize ? "hidden" : "visible";
 		btn("earlier").disabled = !offset;
 		btn("later").disabled = offset + windowSize >= max;
-		const name = stage.people.find((x) => x.id === person)!.name;
+		const current = stage.people.find((x) => x.id === person)!;
+		const name = current.name;
+		const ability =
+			describeTraits(current) ||
+			(stage.people.some((a) => a.traits?.length) ? "特性なし" : "");
 		const prompt = $("instruction");
 		prompt.dataset.person = person;
-		const replacing = pick !== null && canPlan;
+		const selecting = pick !== null && canPlan;
 		const heading =
 			pick !== null ? name + " " + (base + pick + 1) + "手目" : "行動計画";
 		if ($("planTitle").textContent !== heading)
 			$("planTitle").textContent = heading;
-		const tip = slots().some((c) => duration(c) === null)
-			? name + " · " + slots().length + "命令"
-			: name + "の行動を追加";
+		const tip = ability
+			? name + " · " + ability
+			: slots().some((c) => duration(c) === null)
+				? name + " · " + slots().length + "命令"
+				: name + "の行動を追加";
 		if (prompt.textContent !== tip) prompt.textContent = tip;
-		btn("undo").hidden = prompt.hidden = replacing;
+		btn("undo").hidden = prompt.hidden = selecting;
 		btn("undo").disabled = !slots().length || pick !== null;
 		$("keys").hidden = $("devices").hidden = $("actionHead").hidden = !canPlan;
-		$("modify").hidden = !replacing;
+		$("modify").hidden = !selecting;
+		const gap = pick === null ? -1 : pick - size(slots());
+		btn("insert").hidden = btn("remove").hidden = gap >= 0;
+		const info = $("gapInfo");
+		info.hidden = gap < 0;
+		info.textContent =
+			gap < 0 ? "" : gap ? gap + "手待って追加" : "ここから追加";
 		if (
 			!dialog.open &&
 			((focused && document.activeElement === document.body) ||
-				(modifying && !replacing) ||
+				(modifying && !selecting) ||
 				(origin instanceof HTMLButtonElement &&
 					origin.disabled &&
 					(origin === btn("undo") || $("paging").contains(origin))))
@@ -261,11 +312,11 @@ export function createTimeline(
 		get picked() {
 			if (pick === null) return;
 			const slot = actionAt(slots(), pick);
-			if (slot)
-				return {
-					step: (p.editing ? p.world.step : 0) + pick + 1,
-					command: slot.command,
-				};
+			return {
+				step: (p.editing ? p.world.step : 0) + pick + 1,
+				command: slot?.command,
+				gap: Math.max(0, pick - size(slots())),
+			};
 		},
 		choose,
 		setCommands,
