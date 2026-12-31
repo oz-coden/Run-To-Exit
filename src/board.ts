@@ -16,6 +16,7 @@ import {
 } from "@simpludify/web";
 import { same, type Point, type Stage, type World } from "./model";
 import { pressed } from "./model/sensors";
+import { spriteIndex } from "./ui/traits";
 import { blueprint } from "./ui/blueprint";
 export const TILE = 48;
 const tiles = SpriteSheet.grid(
@@ -34,6 +35,8 @@ const tiles = SpriteSheet.grid(
 			plate: 7,
 			held: 8,
 			crate: 9,
+			narrow: 10,
+			heavy: 11,
 		},
 	},
 );
@@ -50,7 +53,8 @@ type Tile =
 	| "open"
 	| "exit"
 	| "plate"
-	| "held";
+	| "held"
+	| "narrow";
 export class Board {
 	private readonly size: number;
 	private readonly map: Tilemap<Tile>;
@@ -65,7 +69,7 @@ export class Board {
 		{ from: Point; to: Point; escaped: boolean }
 	>();
 	private state: World;
-	private selected = "A";
+	private selected: string;
 	private progress = 1;
 	private animation?: TweenPlayback;
 	private cursor: Point;
@@ -79,6 +83,7 @@ export class Board {
 		floor: number,
 	) {
 		this.state = initial;
+		this.selected = stage.people[0].id;
 		this.cursor = { ...stage.exits[0] };
 		const size = (this.size = stage.rows[0].length <= 9 ? 66 : TILE);
 		const x = (640 - stage.rows[0].length * size) / 2;
@@ -97,6 +102,7 @@ export class Board {
 			x,
 			y,
 		}).place(context.scene);
+		stage.narrow?.forEach((p) => this.map.set(p.x, p.y, "narrow"));
 		stage.switches.forEach((s, i) =>
 			this.map.set(s.x, s.y, i === 0 ? "s1" : "s2"),
 		);
@@ -111,20 +117,20 @@ export class Board {
 				new Renderable({
 					width: size * 0.8,
 					height: size * 0.8,
-					source: tiles.get(9),
+					source: tiles.get(b.heavy ? 11 : 9),
 					zIndex: 3,
 				}),
 			);
 			context.add(actor);
 		}
-		for (const [i, p] of stage.people.entries()) {
+		for (const p of stage.people) {
 			const actor = new Actor({ id: `person-${p.id}` });
 			const position = actor.add(new Transform());
 			const visual = actor.add(
 				new Renderable({
 					width: size - 2,
 					height: size - 2,
-					source: peopleSheet.get(i),
+					source: peopleSheet.get(spriteIndex(p.id)),
 					zIndex: 4,
 				}),
 			);

@@ -14,12 +14,16 @@ export type Command =
   | { kind: "wait"; steps: number }
   | { kind: "until"; condition: Condition };
 export type Plan = Record<string, Command[]>;
+export const traits = ["small", "strong", "operator"] as const;
+export type Trait = (typeof traits)[number];
 export interface Person extends Point {
+  traits?: Trait[];
   id: string;
   name: string;
   color: number;
 }
 export interface Switch extends Point {
+  operatorOnly?: boolean;
   id: string;
   name: string;
 }
@@ -34,6 +38,7 @@ export interface Door extends Point {
 export interface Crate extends Point {
   id: string;
   pushable?: boolean;
+  heavy?: boolean;
 }
 export interface Stage {
   id: string;
@@ -44,6 +49,7 @@ export interface Stage {
   doors: Door[];
   exits: Point[];
   boxes: Crate[];
+  narrow?: Point[];
   plates?: Switch[];
   detectors?: { id: string; actor: string }[];
 }
@@ -102,6 +108,7 @@ export interface Conflict {
     | "occupied"
     | "same-cell"
     | "unreachable"
+    | "trait-required"
     | "out-of-range"
     | "door-closing"
     | "invalid-command";

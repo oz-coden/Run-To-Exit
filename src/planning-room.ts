@@ -17,10 +17,9 @@ interface PlanningState {
   locked: boolean;
 }
 type Action =
-  | { kind: "edit"; actor: string; program: Command[] }
-  | { kind: "ready" };
+  { kind: "edit"; actor: string; program: Command[] } | { kind: "ready" };
 
-// A failed close listener must not interrupt work for the other seat.
+// A failed close listener must not interrupt work for other seats.
 function forEachPort(
   ports: MessageConnection<string>[],
   visit: (port: MessageConnection<string>) => void,
@@ -40,8 +39,14 @@ function forEachPort(
 
 // This is the authority for one attempt. The host, never the payload, assigns seats.
 export function planningRoom(stage: Stage, attempt: string) {
-  if (!attempt || stage.people.length !== 2)
-    throw new Error("Expected an attempt and two seats");
+  if (
+    !attempt ||
+    stage.people.length < 2 ||
+    stage.people.length > 4 ||
+    new Set(stage.people.map((p) => p.id)).size !== stage.people.length
+  )
+    throw new Error("Expected an attempt and two to four distinct seats");
+  stage = freeze(structuredClone(stage));
   const schema = planSchema(stage);
   const envelope = {
     attempt: oneOf(attempt),

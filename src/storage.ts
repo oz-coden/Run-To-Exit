@@ -1,3 +1,4 @@
+import { saveScope } from "./save-scope";
 import { decodeBook, newBook, type Book } from "./progress";
 
 const storeName = "progress";
@@ -6,7 +7,7 @@ const volatile = "端末に保存できません。このタブを閉じると�
 
 function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("run-to-exit", 1);
+    const request = indexedDB.open(saveScope, 1);
     let blocked = false;
     request.onupgradeneeded = () => request.result.createObjectStore(storeName);
     request.onerror = () => reject(request.error);

@@ -477,3 +477,38 @@
 		min-height: 36px;
 	}
 }
+
+/* Keep six actions in one row when the extra lanes need vertical space. */
+#play:has(#c) .actionPad:has(#devices > button:only-child) {
+ display:grid;
+ grid-template-columns:minmax(0,5fr) minmax(40px,1fr);
+ gap:4px;
+}
+#play:has(#c) #devices:has(>button:only-child) {margin:0}
+#play:has(#c) #devices button:only-child {padding-inline:1px}
+@media (max-width:619px) {
+ #play:has(#c) .sheet {--cell:40px; gap:3px}
+ #play:has(#c) .keys {grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+ #play:has(#c) .transport {margin-top:6px;padding-bottom:4px}
+ #play:has(#c) .actionHead {margin-top:0}
+ #play:has(#c) #wait {font-size:0.86rem}
+}
+
+/* Four editable rows share the portrait viewport with the board. */
+@media (max-width: 619px) {
+	[data-view="puzzle"]:has(#sheet #d) #world {
+		max-width: calc(clamp(160px, 100dvh - 590px, 380px) * 1.42857);
+	}
+	[data-view="puzzle"]:has(#sheet #d) main {
+		padding-block: 6px;
+	}
+	#panel:has(#sheet #d) {
+		padding-block: 10px;
+	}
+}
+
+@media (max-width: 619px) and (max-height: 810px) {
+	[data-view="puzzle"]:has(#sheet #d) #world {
+		max-width: calc(clamp(160px, 100dvh - 565px, 380px) * 1.42857);
+	}
+}

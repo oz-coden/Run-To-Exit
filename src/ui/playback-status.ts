@@ -15,6 +15,7 @@ export function phase(p: Playback) {
 export function failureLabel({ kind, cells, step }: Conflict) {
 	const reasons = {
 		blocked: "通行不可",
+		"trait-required": "特性が必要",
 		occupied: cells.length === 2 ? "入れ替え" : "移動先に人",
 		"same-cell": "同時進入",
 		unreachable: "経路なし",

@@ -1,3 +1,4 @@
+import { saveScope } from "../save-scope";
 import type { AssetHandle, Game, SceneContext } from "@simpludify/web";
 import type { Run } from "../model";
 import type { PlaybackChange } from "../playback";
@@ -21,7 +22,7 @@ export function playbackCue(
   }
 }
 
-const key = "run-to-exit.sound";
+const key = saveScope + ".sound";
 export function createEffects(game: Game, context: SceneContext) {
   const bank = new Map<Cue, AssetHandle<"audio">>();
   const group = game.audio.group("effects");

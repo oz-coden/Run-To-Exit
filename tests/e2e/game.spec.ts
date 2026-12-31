@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { rooms, second } from "../../src/chapter";
+import { roles } from "../../src/roles";
 import { newBook } from "../../src/progress";
 type Puzzle = typeof import("../../src/main");
 declare global {
@@ -1110,6 +1111,7 @@ test("automatically routed steps and their future are recomputed on rewind", asy
 	await example(page);
 	const a3 = page.locator('[data-key="A3"]');
 	await expect(a3).toHaveAccessibleName(/未確定/);
+	await expect(a3).toBeDisabled();
 	await step(page, 3);
 	await expect(a3).toHaveAccessibleName(/右へ1歩/);
 	await expect(page.locator("#message")).toBeHidden();
@@ -1298,5 +1300,47 @@ test("opens the relay chapter from an older save and restores both floors", asyn
 		"第2章の目標、星15個中10個獲得",
 	);
 	await press(page, "#changeChapter");
+	await expect(page.locator("#sector")).toHaveText("B3");
+	await press(page, "#changeChapter");
 	await expect(page.locator("#levels button.done")).toHaveCount(4);
+});
+
+test("opens the fourth chapter and schedules waits in a blank cell without altering the past", async ({ page }) => {
+	const book = newBook();
+	for (const area of [rooms, second.rooms, roles.rooms])
+		for (const room of area.slice(0, 4))
+			book.slots[0].best[room.stage.id] = {
+				plan: room.solution, seed: 0, step: room.target,
+			};
+	await seedBook(page, book);
+	await startChapter(page);
+	await expect(page.locator("#sector")).toHaveText("B3");
+	await press(page, "#changeChapter");
+	await expect(page.locator("#sector")).toHaveText("B4");
+	await press(page, "#levels button:first-child");
+	await expect(page.locator("#app:not([inert]) .lane")).toHaveCount(4);
+	await press(page, '[data-key="D4"]');
+	await expect(page.locator("#d .previewWait")).toHaveCount(3);
+	await expect(page.locator("#gapInfo")).toHaveText("3手待って追加");
+	await press(page, "#unselect");
+	await expect(page.locator("#d .filled")).toHaveCount(0);
+	await press(page, '[data-key="D3"]');
+	await press(page, '[data-dir="left"]');
+	await expect(page.locator("#d .filled")).toHaveCount(3);
+	await expect(page.locator('[data-key="D3"]')).toHaveAccessibleName(/左へ1歩/);
+	await step(page);
+	await expect(page.locator('[data-key="D5"]')).toBeDisabled();
+	await press(page, "#edit");
+	await press(page, '[data-key="D5"]');
+	await expect(page.locator("#gapInfo")).toHaveText("1手待って追加");
+	await press(page, '[data-dir="left"]');
+	await expect(page.locator('[data-key="D4"]')).toHaveAccessibleName(/待機/);
+	await expect(page.locator('[data-key="D5"]')).toHaveAccessibleName(/左へ1歩/);
+	await expect(page.locator("#stepnum")).toHaveText("01");
+	await home(page);
+	await page.reload();
+	await bindFacility(page);
+	await expect(page.locator("#sector")).toHaveText("B4");
+	await press(page, "#levels button:first-child");
+	await expect(page.locator('#app:not([inert]) [data-key="D5"]')).toHaveAccessibleName(/左へ1歩/);
 });

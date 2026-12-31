@@ -28,14 +28,29 @@ const shell = [
 	"M-71-52H46L71-27V54H-71Z",
 ];
 
+function layout(count: number) {
+	if (count === 2)
+		return {
+			points: [
+				[197, 221],
+				[443, 221],
+			],
+			paths: ["M268 221H372"],
+		};
+	return {
+		points: positions.slice(0, count),
+		paths: tracts.slice(0, count - 1),
+	};
+}
 function moduleArt(
+	point: number[],
 	number: string,
 	i: number,
 	done: boolean,
 	open: boolean,
 	paused: boolean,
 ) {
-	const [x, y] = positions[i];
+	const [x, y] = point;
 	const line = done ? "#82f3c5" : open ? "#ffcf84" : "#47616d";
 	const interior = done ? "#195249" : open ? "#433928" : "#152c37";
 	const badge = done
@@ -59,7 +74,8 @@ function moduleArt(
 // The floor plan and its hit zones share the same logical world coordinates.
 function diagram(area: typeof chapter, done: Set<string>, paused: Set<string>) {
 	const { rooms } = area;
-	const paths = tracts
+	const map = layout(rooms.length);
+	const paths = map.paths
 		.map((d, i) => {
 			const connected = rooms[i + 1].requires.every((id) => done.has(id));
 			return `<path d="${d}" stroke="#2b414c" stroke-width="24"/><path d="${d}" stroke="#0b1922" stroke-width="20"/><path d="${d}" stroke="${connected ? "#79e9c0" : "#3b5763"}" stroke-width="4" stroke-dasharray="${connected ? "none" : "6 6"}"/>`;
@@ -68,6 +84,7 @@ function diagram(area: typeof chapter, done: Set<string>, paused: Set<string>) {
 	const blocks = rooms
 		.map((room, i) =>
 			moduleArt(
+				map.points[i],
 				room.stage.title.slice(0, 2),
 				i,
 				done.has(room.stage.id),
@@ -112,7 +129,7 @@ export function createDiagram(
 		new Renderable({ width: 640, height: 448, color: 0xffffff }),
 	);
 	context.pointer.events.on(PointerClick, ({ world }) => {
-		const i = positions.findIndex(
+		const i = layout(active.rooms.length).points.findIndex(
 			([x, y]) => Math.abs(world.x - x) <= 72 && Math.abs(world.y - y) <= 61,
 		);
 		if (i !== -1) enter(active.rooms[i]);

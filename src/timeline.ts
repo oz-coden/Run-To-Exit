@@ -69,6 +69,36 @@ export function appendAction(program: Command[], c: Command) {
   else program.push(c);
 }
 
+// A blank cell is a future start time. Pad only on confirmation, and never
+// guess the end of an automatic route or conditional wait.
+export function scheduleAction(
+  program: Command[],
+  at: number,
+  action: Command,
+) {
+  if (actionAt(program, at)) return editAction(program, at, action);
+  if (!Number.isSafeInteger(at) || at < 0) throw Error("手数が不正です。");
+  let gap = at;
+  for (const item of program) {
+    const n = duration(item);
+    if (n === null) throw Error("この手の開始時刻は未確定です。");
+    gap -= n;
+  }
+  const next = program.slice();
+  while (gap > 0) {
+    const last = next.at(-1);
+    const available =
+      last?.kind === "wait" && last.steps < 100 ? 100 - last.steps : 100;
+    const steps = Math.min(gap, available);
+    appendAction(next, { kind: "wait", steps });
+    checkSize(next);
+    gap -= steps;
+  }
+  appendAction(next, action);
+  checkSize(next);
+  return next;
+}
+
 // Split only the run containing the selected action. Do not allocate per tick.
 export function editAction(
   program: Command[],
@@ -234,8 +264,13 @@ export function reviseRun(run: Run, future: Plan): Run {
   }
   if (!changed) return run;
   const next = replayTo(run, run.state.step, planSchema(run.stage).plan(plan));
-  const { doors, pending } = next.state;
+  const { doors, pending, boxes } = next.state;
   if (
+    boxes.length !== run.state.boxes.length ||
+    boxes.some(({ id, x, y }, i) => {
+      const b = run.state.boxes[i];
+      return b.id !== id || b.x !== x || b.y !== y;
+    }) ||
     doors.length !== run.state.doors.length ||
     pending.length !== run.state.pending.length ||
     doors.some(

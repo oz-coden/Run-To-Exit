@@ -1,3 +1,4 @@
+import { saveScope } from "./save-scope";
 import { SaveCodec, type SaveStorage } from "@simpludify/persistence";
 import {
   fields,
@@ -17,7 +18,7 @@ export interface Program {
 
 export const commandLimit = 50;
 export const seedValue = integerIn(0, 0xffff_ffff);
-export const storageKey = "run-to-exit.draft";
+export const storageKey = saveScope + ".draft";
 export const rulesVersion = 2;
 export const stageRevision = 1;
 

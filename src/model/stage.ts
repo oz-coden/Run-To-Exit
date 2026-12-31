@@ -1,3 +1,4 @@
+import { traits as knownTraits } from "./types";
 import { Grid } from "@simpludify/grid";
 import type { Point, Stage, World, Direction, Plan } from "./types";
 import { freeze } from "./snapshots";
@@ -34,6 +35,8 @@ function indexStage(stage: Stage) {
   const doorSlots = new Map(stage.doors.map((d, i) => [d.id, i]));
   return {
     grid: terrain(stage),
+    narrow: new Set((stage.narrow ?? []).map(key)),
+    traits: new Map(stage.people.map((p) => [p.id, new Set(p.traits)])),
     wired,
     actors,
     order: [...actors.keys()].sort().map((id) => actors.get(id)!),
@@ -102,6 +105,34 @@ export function initialWorld(stage: Stage): World {
   }
   if (new Set(stage.doors.map(key)).size !== stage.doors.length)
     throw new Error("Door positions must be unique");
+  const narrow = stage.narrow ?? [];
+  if (
+    index.narrow.size !== narrow.length ||
+    narrow.some((p) => !isFloor(grid, p))
+  )
+    throw Error("Invalid narrow passage");
+  for (const person of stage.people) {
+    const traits = index.traits.get(person.id)!;
+    if (
+      traits.size !== (person.traits ?? []).length ||
+      [...traits].some((t) => !knownTraits.includes(t))
+    )
+      throw Error("Invalid person traits");
+    if (index.narrow.has(key(person)) && !traits.has("small"))
+      throw Error("Person cannot start in narrow passage");
+  }
+  if (stage.boxes.some((b) => b.heavy && !b.pushable))
+    throw Error("Heavy crate must be pushable");
+  if (
+    [
+      ...stage.boxes,
+      ...stage.exits,
+      ...stage.doors,
+      ...stage.switches,
+      ...plates,
+    ].some((p) => index.narrow.has(key(p)))
+  )
+    throw Error("Narrow passage must stay clear");
   const occupied = [...stage.people, ...stage.boxes];
   const occupiedCells = new Set(occupied.map(key));
   if (occupiedCells.size !== occupied.length)
